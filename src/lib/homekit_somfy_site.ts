@@ -2,9 +2,8 @@ import {Logging} from "homebridge";
 import {PanicType, SomfyAPI} from "./somfy_api";
 import {EventEmitter} from "events";
 import {LoggingAmount} from "./logging_amout";
+import {timings} from "./settings";
 import Timeout = NodeJS.Timeout;
-
-const POLL_INTERVAL = 10000;
 
 interface SomfySiteConfig {
   username: string;
@@ -117,7 +116,7 @@ export class HomekitSomfySite {
     if (this.isInitialized()) {
       if (this.timeout === null) {
         this.poll();
-        this.timeout = setInterval(this.poll.bind(this), POLL_INTERVAL);
+        this.timeout = setInterval(this.poll.bind(this), timings.pollInterval);
       } else {
         // logging
         if (this.config.loggingAmount === LoggingAmount.FULL) {
@@ -172,7 +171,7 @@ export class HomekitSomfySite {
         this.logger.info("setTargetState", state);
       }
       this.somfyAPI.setSecurityLevel(this.siteId, homekitStateToSomfySecurityLevel(state))
-        .then(() => setTimeout(this.startPolling.bind(this), 1000))
+        .then(() => setTimeout(this.startPolling.bind(this), timings.resumePollingDelay))
         .catch(this.startPolling.bind(this));
     }
   }
