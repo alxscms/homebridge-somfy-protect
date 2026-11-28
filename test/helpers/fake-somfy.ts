@@ -1,5 +1,6 @@
 import {createServer, IncomingMessage, Server, ServerResponse} from "node:http";
 import {AddressInfo} from "node:net";
+import {WebSocket, WebSocketServer} from "ws";
 
 export type SecurityLevel = "disarmed" | "partial" | "armed";
 
@@ -39,7 +40,15 @@ export class FakeSomfy {
 
   readonly requests: RecordedRequest[] = [];
 
+  /** Access tokens used to open the realtime events connections, in order. */
+  readonly eventConnectionTokens: string[] = [];
+  /** Acknowledgements the plugin sent back for realtime events. */
+  readonly acks: Array<Record<string, unknown>> = [];
+
   private server: Server | null = null;
+  private eventServer: WebSocketServer | null = null;
+  private readonly eventSockets = new Set<WebSocket>();
+  private messageIds = 0;
   private issuedTokens = 0;
   private concurrentSiteRequests = 0;
   private readonly validRefreshTokens = new Set<string>();
@@ -58,6 +67,15 @@ export class FakeSomfy {
     return `${this.baseUrl}/v3`;
   }
 
+  get eventsUrl(): string {
+    return `${this.baseUrl.replace("http", "ws")}/events/websocket`;
+  }
+
+  /** Realtime events connections currently open. */
+  get openEventConnections(): number {
+    return [...this.eventSockets].filter((socket) => socket.readyState === WebSocket.OPEN).length;
+  }
+
   get site(): FakeSite {
     return this.sites[0];
   }
@@ -66,10 +84,62 @@ export class FakeSomfy {
     this.server = createServer((req, res) => {
       this.handle(req, res).catch((error) => this.send(res, 500, {message: String(error)}));
     });
+    this.eventServer = new WebSocketServer({noServer: true});
+    this.server.on("upgrade", (req, socket, head) => {
+      const url = new URL(req.url ?? "", "http://localhost");
+      if (url.pathname !== "/events/websocket") {
+        socket.destroy();
+        return;
+      }
+      this.eventServer!.handleUpgrade(req, socket, head, (ws) => this.handleEventConnection(ws, url.searchParams.get("token") ?? ""));
+    });
     await new Promise<void>((resolve) => this.server!.listen(0, "127.0.0.1", resolve));
   }
 
+  /** Pushes a realtime event to every open connection, the way Somfy does. */
+  emit(event: Record<string, unknown>): string {
+    const message = {message_id: `message-${++this.messageIds}`, profiles: ["owner"], ...event};
+    for (const socket of this.eventSockets) {
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(message));
+      }
+    }
+    return message.message_id;
+  }
+
+  /** Simulates Somfy rejecting the token of the open connections (e.g. once it expired). */
+  rejectEventTokens(): void {
+    this.validAccessTokens.clear();
+    for (const socket of this.eventSockets) {
+      socket.send(JSON.stringify({key: "websocket.error.token"}));
+    }
+  }
+
+  /** Simulates the connection dropping (network issue, Somfy restart...). */
+  dropEventConnections(): void {
+    for (const socket of this.eventSockets) {
+      socket.terminate();
+    }
+  }
+
+  private handleEventConnection(socket: WebSocket, token: string): void {
+    this.eventConnectionTokens.push(token);
+    this.eventSockets.add(socket);
+    socket.on("close", () => this.eventSockets.delete(socket));
+    socket.on("message", (data: Buffer) => {
+      this.acks.push(JSON.parse(data.toString("utf8")) as Record<string, unknown>);
+    });
+    if (!this.validAccessTokens.has(token)) {
+      socket.send(JSON.stringify({key: "websocket.error.token"}));
+      return;
+    }
+    socket.send(JSON.stringify({key: "websocket.connection.ready"}));
+  }
+
   async stop(): Promise<void> {
+    this.dropEventConnections();
+    this.eventServer?.close();
+    this.eventServer = null;
     if (this.server) {
       this.server.closeAllConnections();
       await new Promise<void>((resolve) => this.server!.close(() => resolve()));

@@ -39,10 +39,12 @@
     "@homebridge/hap-nodejs": "^2.3.1",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@types/node": "^22.20.7",
+    "@types/ws": "^8.18.2",
     "eslint": "^10.16.0",
     "homebridge": "^1.11.4",
     "nodemon": "^3.1.14",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.74.0",
+    "ws": "^8.23.1"
   }
 }

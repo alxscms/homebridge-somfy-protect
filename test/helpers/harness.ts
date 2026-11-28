@@ -31,11 +31,16 @@ export async function createHarness(): Promise<Harness> {
   await somfy.start();
   endpoints.token = somfy.tokenUrl;
   endpoints.api = somfy.apiUrl;
+  endpoints.events = somfy.eventsUrl;
   timings.pollInterval = 50;
   timings.resumePollingDelay = 20;
   timings.panicSwitchResetDelay = 50;
   timings.startRetryDelay = 20;
   timings.maxStartRetryDelay = 80;
+  timings.eventsReconnectDelay = 20;
+  timings.maxEventsReconnectDelay = 80;
+  timings.eventsIdleTimeout = 60_000;
+  timings.maxAlarmDuration = 15 * 60 * 1000;
 
   let accessoryConstructor: AccessoryConstructor | undefined;
   const shutdownListeners: Array<() => void> = [];
