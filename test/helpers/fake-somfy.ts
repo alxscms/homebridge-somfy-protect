@@ -30,11 +30,18 @@ export class FakeSomfy {
   rejectRefresh = false;
   failSecurity = false;
   failPanic = false;
+  /** Number of upcoming site list requests that fail with a 503, to simulate Somfy being down. */
+  siteListFailures = 0;
+  /** Delay before answering site requests, to simulate a slow Somfy API. */
+  siteResponseDelayMs = 0;
+  /** Highest number of site requests handled at the same time. */
+  maxConcurrentSiteRequests = 0;
 
   readonly requests: RecordedRequest[] = [];
 
   private server: Server | null = null;
   private issuedTokens = 0;
+  private concurrentSiteRequests = 0;
   private readonly validRefreshTokens = new Set<string>();
   private readonly validAccessTokens = new Set<string>();
 
@@ -94,6 +101,10 @@ export class FakeSomfy {
     }
 
     if (method === "GET" && path === "/v3/site") {
+      if (this.siteListFailures > 0) {
+        this.siteListFailures--;
+        return this.send(res, 503, {message: "service unavailable"});
+      }
       return this.send(res, 200, {items: this.sites});
     }
 
@@ -105,7 +116,12 @@ export class FakeSomfy {
     const subPath = match[2] ?? "";
 
     if (method === "GET" && subPath === "") {
-      return this.send(res, 200, site);
+      this.concurrentSiteRequests++;
+      this.maxConcurrentSiteRequests = Math.max(this.maxConcurrentSiteRequests, this.concurrentSiteRequests);
+      const snapshot = {...site};
+      await new Promise((resolve) => setTimeout(resolve, this.siteResponseDelayMs));
+      this.concurrentSiteRequests--;
+      return this.send(res, 200, snapshot);
     }
     if (method === "PUT" && subPath === "/security") {
       if (this.failSecurity) {

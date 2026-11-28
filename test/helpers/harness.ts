@@ -15,6 +15,8 @@ export interface Harness {
   somfy: FakeSomfy;
   logs: LogEntry[];
   createAccessory(config?: Record<string, unknown>): AccessoryPlugin;
+  /** Simulates Homebridge shutting down. */
+  shutdown(): void;
   dispose(): Promise<void>;
 }
 
@@ -32,6 +34,8 @@ export async function createHarness(): Promise<Harness> {
   timings.pollInterval = 50;
   timings.resumePollingDelay = 20;
   timings.panicSwitchResetDelay = 50;
+  timings.startRetryDelay = 20;
+  timings.maxStartRetryDelay = 80;
 
   let accessoryConstructor: AccessoryConstructor | undefined;
   const shutdownListeners: Array<() => void> = [];
@@ -49,7 +53,7 @@ export async function createHarness(): Promise<Harness> {
   plugin(api);
 
   const logs: LogEntry[] = [];
-  const accessories: AccessoryPlugin[] = [];
+  const shutdown = () => shutdownListeners.forEach((listener) => listener());
   const log = Object.assign((message: string) => logs.push({level: "info", message}), {
     info: (...args: unknown[]) => logs.push({level: "info", message: args.map(String).join(" ")}),
     warn: (...args: unknown[]) => logs.push({level: "warn", message: args.map(String).join(" ")}),
@@ -72,25 +76,14 @@ export async function createHarness(): Promise<Harness> {
         loggingAmount: 0,
         ...config,
       }, api);
-      accessories.push(accessory);
       return accessory;
     },
+    shutdown,
     async dispose() {
-      shutdownListeners.forEach((listener) => listener());
-      for (const accessory of accessories) {
-        stopPollingFallback(accessory);
-      }
+      shutdown();
       await somfy.stop();
     },
   };
-}
-
-/*
- * Until the plugin stops its own polling on Homebridge shutdown, reach into it so that
- * accessories from one test don't keep polling the server of the next one.
- */
-function stopPollingFallback(accessory: AccessoryPlugin): void {
-  (accessory as unknown as {site?: {stop(): void} | null}).site?.stop();
 }
 
 export async function waitFor(condition: () => boolean, description: string, timeoutMs = 2000): Promise<void> {
