@@ -2,12 +2,13 @@
   "name": "homebridge-somfy-protect",
   "displayName": "Somfy Protect",
   "version": "1.4.0",
-  "description": "Allows somfy protect alarm to be exposed to homekit via myfox api.",
+  "description": "Control your Somfy Protect alarm from Apple HomeKit, with instant updates and triggered alarm notifications.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git://github.com/alxscms/homebridge-somfy-protect.git"
   },
+  "homepage": "https://github.com/alxscms/homebridge-somfy-protect#readme",
   "bugs": {
     "url": "https://github.com/alxscms/homebridge-somfy-protect/issues"
   },
@@ -31,8 +32,12 @@
   "keywords": [
     "homebridge-plugin",
     "homebridge",
+    "homekit",
     "somfy",
-    "somfy protect"
+    "somfy protect",
+    "myfox",
+    "alarm",
+    "security system"
   ],
   "devDependencies": {
     "@eslint/js": "^10.0.1",
