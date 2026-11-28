@@ -1,25 +1,53 @@
-
 <p align="center">
-
-<img src="https://github.com/homebridge/branding/raw/master/logos/homebridge-wordmark-logo-vertical.png" width="150">
-
+  <img src="https://raw.githubusercontent.com/homebridge/branding/latest/logos/homebridge-wordmark-logo-vertical.png" width="150" alt="Homebridge">
 </p>
 
-Unofficial [Homebridge](https://github.com/homebridge/homebridge) plugin to integrate the Somfy Protect home security system with HomeKit.
+<h1 align="center">Homebridge Somfy Protect</h1>
 
-## Usage
+<p align="center">
+  Control your <b>Somfy Protect</b> home alarm from Apple HomeKit: the Home app, Siri, Control Center and automations.
+</p>
 
-Configure the plugin in your Homebridge `config.json` file or via the popular [Config UI X plugin](https://github.com/oznu/homebridge-config-ui-x) which I recommend for easiest usage.
+<p align="center">
+  <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/v/homebridge-somfy-protect?label=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/dt/homebridge-somfy-protect" alt="npm downloads"></a>
+  <a href="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml"><img src="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/homebridge-1.6%20%7C%202.x-blueviolet" alt="Homebridge 1.6 and 2.x">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/alxscms/homebridge-somfy-protect" alt="License"></a>
+</p>
 
-Either install and configure the plugin using Config UI X or install it manually by running the following command:
+---
 
-```
+## Features
+
+- **Arm and disarm from HomeKit**: away, night and off, from the Home app, Siri or automations.
+- **Instant updates**: arming or disarming from the Somfy app, a key fob or a keypad shows up in HomeKit right away.
+- **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification.
+- **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
+- **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
+- **Lightweight**: no dependencies, Homebridge 1.6+ and 2.x.
+
+## Requirements
+
+- [Homebridge](https://homebridge.io) 1.6 or newer (Homebridge 2 supported)
+- Node.js 18 or newer, **22 or newer recommended** (needed for instant updates and the triggered alarm)
+- A Somfy Protect account: the same email and password you use in the Somfy Protect app
+
+## Installation
+
+**With the Homebridge UI (recommended):** open the **Plugins** tab, search for `homebridge-somfy-protect`, click **Install**, then fill in the settings form.
+
+**From the command line:**
+
+```sh
 npm install -g homebridge-somfy-protect
 ```
 
-Then, add the following configuration to the `accessories` array in your Homebridge `config.json`.
+## Configuration
 
-```
+The Homebridge UI shows a settings form for all the options below. To configure the plugin by hand, add it to the `accessories` array of your Homebridge `config.json`:
+
+```json
 {
   "accessory": "SomfyProtect",
   "name": "Somfy Protect",
@@ -28,61 +56,86 @@ Then, add the following configuration to the `accessories` array in your Homebri
 }
 ```
 
-The credentials required in the configuration are the same ones you use in the official Somfy Protect app on your smartphone.
+That's it: the alarm shows up in the Home app as a security system.
 
-That's it! The plugin will automatically add your Somfy Protect alarm in your homekit accessories.
+| Option | Default | Description |
+| --- | --- | --- |
+| `accessory` | | **Required.** Must be `SomfyProtect`. |
+| `username` | | **Required.** Email of your Somfy Protect account. |
+| `password` | | **Required.** Password of your Somfy Protect account. |
+| `name` | `Somfy Protect` | Name of the alarm in HomeKit. |
+| `siteId` | first site | Which home to use when your Somfy account has several. The available site IDs are listed in the Homebridge logs at startup. |
+| `realtimeEvents` | `true` | Instant updates and triggered alarm, see [Realtime events](#realtime-events). |
+| `loggingAmount` | `0` | `0` errors and warnings only, `1` also state changes, `2` everything (useful to report a bug). |
+| `panicSwitch` | `false` | Adds a panic switch, see [Panic switch](#panic-switch). |
+| `panicSwitchName` | `<name> Panic` | Name of the panic switch in HomeKit. |
+| `panicMode` | `alarm` | `alarm` sounds the siren, `silent` triggers the alarm without it. |
 
-If your somfy account has multiple homes set up, you can specify which home the plugin should be using in the config by specifying the `siteId` attribute. You should see the list of available homes in the plugin logs (even if you have turned off logs). Your config should now look like this:
+### Alarm modes
 
-```
-{
-  "accessory": "SomfyProtect",
-  "name": "Somfy Protect",
-  "username": "my.somfy@account.fr",
-  "password": "my.somfy.account.password",
-  "siteId": "yoursiteid"
-}
-```
+| HomeKit | Somfy Protect |
+| --- | --- |
+| Away | Armed |
+| Night | Partial |
+| Off | Disarmed |
+| Home | *not available* (Somfy has no equivalent) |
+| Triggered | An intrusion or panic alarm is in progress |
 
-### Realtime events
+## Realtime events
 
 The plugin listens to Somfy's realtime events, the same way the Somfy app does:
 
-- arming and disarming from the Somfy app, a key fob or a keypad show up in HomeKit instantly
-- during an intrusion or a panic alarm, HomeKit shows the security system as **triggered** (critical notification in the Home app), until the alarm ends or is disarmed
+- arming and disarming from anywhere (Somfy app, key fob, keypad, HomeKit) shows up in HomeKit instantly
+- during an intrusion or a panic alarm, HomeKit shows the alarm as **triggered** until the alarm ends or is disarmed
 
-The plugin also keeps polling Somfy every 10 seconds as a fallback. Realtime events need Node.js 22 or newer: on older versions the plugin only polls. Set `"realtimeEvents": false` to turn them off.
+The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stays right even if an event is missed. Realtime events need Node.js 22 or newer: on older versions the plugin only does these checks. Set `"realtimeEvents": false` to turn them off.
 
-### Panic switch (optional)
+## Panic switch
 
-Set `"panicSwitch": true` to add a switch that triggers the alarm when turned on. It is meant for HomeKit automations, for example triggering the Somfy siren when a non-Somfy motion sensor detects movement.
+Set `"panicSwitch": true` to add a switch that triggers the alarm when turned on. It is meant for HomeKit automations, for example sounding the Somfy siren when a non-Somfy motion sensor detects movement while you are away.
 
-```
+```json
 {
   "accessory": "SomfyProtect",
   "name": "Somfy Protect",
   "username": "my.somfy@account.fr",
   "password": "my.somfy.account.password",
   "panicSwitch": true,
-  "panicSwitchName": "Somfy Protect Panic",
   "panicMode": "alarm"
 }
 ```
 
-- `panicSwitchName` (optional): name of the switch in HomeKit, `<name> Panic` by default.
-- `panicMode` (optional): `alarm` (default) sounds the siren, `silent` triggers the alarm without the siren.
+To avoid false alarms, the switch only triggers the alarm **while it is armed** (away or night), and turns itself off right away. Turning it off does not stop the alarm: disarm it to do that.
 
-To avoid false alarms, the switch only triggers the alarm while it is armed (away or night mode), and it turns itself off right away. Turning it off does not stop the alarm: disarm the security system to do that.
+> [!WARNING]
+> HomeKit does not ask for confirmation before an automation, a scene or a voice command turns on a switch. A triggered alarm, even a silent one, may alert your monitoring service if you have one.
 
-**Be careful:** HomeKit does not ask for confirmation before an automation, a scene or a voice command turns on a switch, and a triggered alarm may alert your monitoring service.
+## Troubleshooting
 
-## Help & Support
-Any feedback is welcome. For bugs, feature requests, open an issue here :)
+**The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: the plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge.
 
-## Dev
+**The wrong home is used.** Your Somfy account has several sites: copy the right site ID from the Homebridge logs into the `siteId` option.
 
-The plugin has no runtime dependency: it only uses Node built-ins (`fetch`).
+**Changes made outside HomeKit take up to 10 seconds to show up.** Realtime events are off or not supported: check that Homebridge runs on Node.js 22 or newer, and that `realtimeEvents` is not set to `false`.
 
-- `npm test` runs the test suite against a local fake Somfy server (no real Somfy account needed)
-- `npm run lint` and `npm run build` lint and compile the TypeScript sources
-- `npm run watch` starts a Homebridge server when developing the plugin, using the config in `~/.homebridge`
+**Reporting a bug.** Set `loggingAmount` to `2`, reproduce the problem, and [open an issue](https://github.com/alxscms/homebridge-somfy-protect/issues) with the logs. Remove your email address and site ID from them first.
+
+## Development
+
+The plugin is written in TypeScript and has no runtime dependency: it only uses Node.js built-ins (`fetch` and `WebSocket`).
+
+```sh
+npm install
+npm run lint     # lint the sources and tests
+npm test         # run the tests against a local fake Somfy server, no Somfy account needed
+npm run build    # compile to dist/
+npm run watch    # run a local Homebridge with the plugin, using the config in ~/.homebridge
+```
+
+## Disclaimer
+
+This is an unofficial plugin, not affiliated with or endorsed by Somfy. It relies on the same API as the Somfy Protect app, which Somfy may change at any time.
+
+## License
+
+[Apache 2.0](LICENSE)
