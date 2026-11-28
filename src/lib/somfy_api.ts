@@ -1,6 +1,7 @@
 import axios from "axios";
 import {Logging} from "homebridge";
 import {LoggingAmount} from "./logging_amout";
+import {endpoints} from "./settings";
 
 const CLIENT_ID = "84eddf48-2b8e-11e5-b2a5-124cfab25595_475buqrf8v8kgwoo4gow08gkkc0ck80488wo44s8o48sg84k40";
 const CLIENT_SECRET = "4dsqfntieu0wckwwo40kw848gw4o0c8k4owc80k4go0cs0k844";
@@ -17,7 +18,6 @@ export class SomfyAPI {
 
   private logger: Logging;
   private config: SomfyAPIConfig;
-  private baseUrl = "https://api.myfox.io/v3";
   private token: any;
 
   constructor(logger: Logging, config: SomfyAPIConfig) {
@@ -55,7 +55,7 @@ export class SomfyAPI {
     if (this.config.loggingAmount === LoggingAmount.FULL) {
       this.logger.info("Getting a new token");
     }
-    const token = await axios.post("https://sso.myfox.io/oauth/oauth/v2/token", {
+    const token = await axios.post(endpoints.token, {
       client_id: CLIENT_ID,
       client_secret: CLIENT_SECRET,
       username: this.config.username,
@@ -72,7 +72,7 @@ export class SomfyAPI {
     if (this.config.loggingAmount === LoggingAmount.FULL) {
       this.logger.info("Refreshing token");
     }
-    const token = await axios.post("https://sso.myfox.io/oauth/oauth/v2/token", {
+    const token = await axios.post(endpoints.token, {
       client_id: CLIENT_ID,
       client_secret: CLIENT_SECRET,
       refresh_token: refreshToken,
@@ -113,7 +113,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      return await axios.get(`${this.baseUrl}/site`, options);
+      return await axios.get(`${endpoints.api}/site`, options);
     } catch (error: any) {
       this.logger.error(error.message);
     }
@@ -123,7 +123,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      return await axios.get(`${this.baseUrl}/site/${siteId}`, options);
+      return await axios.get(`${endpoints.api}/site/${siteId}`, options);
     } catch (error: any) {
       this.logger.error(error.message);
     }
@@ -133,7 +133,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      return await axios.get(`${this.baseUrl}/site/${siteId}/device`, options);
+      return await axios.get(`${endpoints.api}/site/${siteId}/device`, options);
     } catch (error: any) {
       this.logger.error(error.message);
     }
@@ -143,7 +143,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      return await axios.get(`${this.baseUrl}/site/${siteId}/device/${deviceId}`, options);
+      return await axios.get(`${endpoints.api}/site/${siteId}/device/${deviceId}`, options);
     } catch (error: any) {
       this.logger.error(error.message);
     }
@@ -157,7 +157,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      await axios.post(`${this.baseUrl}/site/${siteId}/panic`, {type}, options);
+      await axios.post(`${endpoints.api}/site/${siteId}/panic`, {type}, options);
       return true;
     } catch (error: any) {
       this.logger.error(error.message);
@@ -169,7 +169,7 @@ export class SomfyAPI {
     try {
       const token = await this.updateToken();
       const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
-      return await axios.put(`${this.baseUrl}/site/${siteId}/security`, {status}, options);
+      return await axios.put(`${endpoints.api}/site/${siteId}/security`, {status}, options);
     } catch (error: any) {
       this.logger.error(error.message, error);
     }

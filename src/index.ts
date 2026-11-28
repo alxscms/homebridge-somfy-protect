@@ -13,8 +13,7 @@ import {
 import {HomekitSomfySite, State} from "./lib/homekit_somfy_site";
 import {LoggingAmount} from "./lib/logging_amout";
 import {PanicType} from "./lib/somfy_api";
-
-const PANIC_SWITCH_RESET_DELAY = 1000;
+import {timings} from "./lib/settings";
 
 let hap: HAP;
 
@@ -144,7 +143,7 @@ class SomfyProtect implements AccessoryPlugin {
    */
   private createPanicSwitch(name: string, mode: PanicType): Service {
     const service = new hap.Service.Switch(name, "panic");
-    const resetSwitch = () => setTimeout(() => service.updateCharacteristic(hap.Characteristic.On, false), PANIC_SWITCH_RESET_DELAY);
+    const resetSwitch = () => setTimeout(() => service.updateCharacteristic(hap.Characteristic.On, false), timings.panicSwitchResetDelay);
 
     service.getCharacteristic(hap.Characteristic.On)
       .on(CharacteristicEventTypes.GET, (callback: CharacteristicGetCallback) => callback(null, false))
