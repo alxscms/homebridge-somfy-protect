@@ -5,6 +5,8 @@ import {LoggingAmount} from "./logging_amout";
 const CLIENT_ID = "84eddf48-2b8e-11e5-b2a5-124cfab25595_475buqrf8v8kgwoo4gow08gkkc0ck80488wo44s8o48sg84k40";
 const CLIENT_SECRET = "4dsqfntieu0wckwwo40kw848gw4o0c8k4owc80k4go0cs0k844";
 
+export type PanicType = "alarm" | "silent";
+
 interface SomfyAPIConfig {
   username: string;
   password: string;
@@ -144,6 +146,22 @@ export class SomfyAPI {
       return await axios.get(`${this.baseUrl}/site/${siteId}/device/${deviceId}`, options);
     } catch (error: any) {
       this.logger.error(error.message);
+    }
+  }
+
+  /*
+   * Triggers the alarm (siren + alarm notifications). "silent" triggers it without the siren.
+   * Returns true when the Somfy API accepted the request.
+   */
+  async triggerPanic(siteId: string, type: PanicType): Promise<boolean> {
+    try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
+      await axios.post(`${this.baseUrl}/site/${siteId}/panic`, {type}, options);
+      return true;
+    } catch (error: any) {
+      this.logger.error(error.message);
+      return false;
     }
   }
 

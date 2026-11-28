@@ -1,5 +1,5 @@
 import {Logging} from "homebridge";
-import {SomfyAPI} from "./somfy_api";
+import {PanicType, SomfyAPI} from "./somfy_api";
 import {EventEmitter} from "events";
 import {LoggingAmount} from "./logging_amout";
 import Timeout = NodeJS.Timeout;
@@ -175,6 +175,27 @@ export class HomekitSomfySite {
         .then(() => setTimeout(this.startPolling.bind(this), 1000))
         .catch(this.startPolling.bind(this));
     }
+  }
+
+  isArmed(): boolean {
+    return this.currentState === State.AWAY_ARM || this.currentState === State.NIGHT_ARM;
+  }
+
+  /*
+   * Triggers the alarm, but only while it is armed (away or night), so that a misconfigured
+   * automation or a voice command can't set the siren off while people are home and disarmed.
+   */
+  async triggerPanic(type: PanicType): Promise<boolean> {
+    if (this.siteId === null) {
+      this.logger.warn("Panic ignored: the Somfy site is not initialized yet");
+      return false;
+    }
+    if (!this.isArmed()) {
+      this.logger.warn("Panic ignored: the alarm is not armed (panic only works in away or night mode)");
+      return false;
+    }
+    this.logger.warn(`Panic triggered from HomeKit (${type})`);
+    return this.somfyAPI.triggerPanic(this.siteId, type);
   }
 
   onCurrentStateChange(callback: () => void) {
