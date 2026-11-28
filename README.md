@@ -71,4 +71,9 @@ To avoid false alarms, the switch only triggers the alarm while it is armed (awa
 Any feedback is welcome. For bugs, feature requests, open an issue here :)
 
 ## Dev
-Use command `npm run watch` to start a homebridge server when developing the plugin. Config used by the plugin should be set up in the folder `~/.homebridge`.
+
+The plugin has no runtime dependency: it only uses Node built-ins (`fetch`).
+
+- `npm test` runs the test suite against a local fake Somfy server (no real Somfy account needed)
+- `npm run lint` and `npm run build` lint and compile the TypeScript sources
+- `npm run watch` starts a Homebridge server when developing the plugin, using the config in `~/.homebridge`

@@ -91,7 +91,8 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
    */
   private createPanicSwitch({name, mode}: PanicSwitchConfig): Service {
     const service = new this.hap.Service.Switch(name, "panic");
-    const resetSwitch = () => setTimeout(() => service.updateCharacteristic(this.hap.Characteristic.On, false), timings.panicSwitchResetDelay);
+    const turnOff = () => service.updateCharacteristic(this.hap.Characteristic.On, false);
+    const resetSwitch = () => setTimeout(turnOff, timings.panicSwitchResetDelay);
 
     service.getCharacteristic(this.hap.Characteristic.On)
       .onGet(() => false)

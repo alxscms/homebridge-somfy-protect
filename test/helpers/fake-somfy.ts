@@ -160,5 +160,5 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown> |
     chunks.push(chunk as Buffer);
   }
   const text = Buffer.concat(chunks).toString("utf8");
-  return text ? JSON.parse(text) : undefined;
+  return text ? JSON.parse(text) as Record<string, unknown> : undefined;
 }
