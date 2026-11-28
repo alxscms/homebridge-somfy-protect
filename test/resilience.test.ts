@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import {afterEach, beforeEach, describe, it} from "node:test";
+import {createHarness, Harness, hap, service, sleep, waitFor} from "./helpers/harness";
+
+const {SecuritySystemCurrentState: Current, SecuritySystemTargetState: Target} = hap.Characteristic;
+
+describe("resilience", () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+
+  afterEach(async () => {
+    await h.dispose();
+  });
+
+  const siteListRequests = () => h.somfy.requestsTo("GET", /^\/v3\/site$/);
+  const sitePolls = () => h.somfy.requestsTo("GET", /^\/v3\/site\/site-1$/);
+
+  describe("startup", () => {
+    it("keeps trying when Somfy is unreachable, then works normally", async () => {
+      h.somfy.siteListFailures = 2;
+      h.somfy.site.security_level = "armed";
+      const accessory = h.createAccessory();
+
+      await waitFor(() => sitePolls().length >= 1, "polling after retries");
+      assert.equal(siteListRequests().length, 3);
+      assert.ok(h.logs.some((l) => l.level === "warn" && /try to connect to Somfy again/.test(l.message)));
+      const currentState = service(accessory, hap.Service.SecuritySystem).getCharacteristic(Current);
+      assert.equal(await currentState.handleGetRequest(), Current.AWAY_ARM);
+      assert.equal(currentState.value, Current.AWAY_ARM, "HomeKit is told the state once connected");
+    });
+
+    it("does not retry when Somfy rejects the credentials", async () => {
+      h.createAccessory({password: "wrong"});
+      await sleep(300); // several retry delays
+
+      assert.equal(h.somfy.tokenRequests().length, 1);
+      assert.ok(h.logs.some((l) => l.level === "error" && /check the username and password/.test(l.message)));
+    });
+
+    it("does not retry when the configured siteId does not exist", async () => {
+      h.createAccessory({siteId: "unknown"});
+      await sleep(300);
+
+      assert.equal(siteListRequests().length, 1);
+    });
+  });
+
+  describe("commands", () => {
+    it("tells HomeKit when Somfy refuses to change the security level", async () => {
+      h.somfy.failSecurity = true;
+      const accessory = h.createAccessory();
+      await waitFor(() => sitePolls().length >= 1, "initialized and polling");
+      const security = service(accessory, hap.Service.SecuritySystem);
+
+      await assert.rejects(security.getCharacteristic(Target).handleSetRequest(Target.AWAY_ARM));
+
+      assert.equal(security.getCharacteristic(Target).value, Target.DISARM, "target goes back to the actual state");
+      assert.equal(await security.getCharacteristic(Current).handleGetRequest(), Current.DISARMED);
+      assert.ok(h.logs.some((l) => l.level === "error" && /Could not set the security level to armed/.test(l.message)));
+    });
+
+    it("resumes polling after a failed command", async () => {
+      h.somfy.failSecurity = true;
+      const accessory = h.createAccessory();
+      await waitFor(() => sitePolls().length >= 1, "initialized and polling");
+      const security = service(accessory, hap.Service.SecuritySystem);
+      await assert.rejects(security.getCharacteristic(Target).handleSetRequest(Target.AWAY_ARM));
+
+      const pollsAfterFailure = sitePolls().length;
+      await waitFor(() => sitePolls().length >= pollsAfterFailure + 2, "polling resumed");
+    });
+  });
+
+  describe("polling", () => {
+    it("stops when Homebridge shuts down", async () => {
+      h.createAccessory();
+      await waitFor(() => sitePolls().length >= 2, "polling");
+
+      h.shutdown();
+      await sleep(30); // let a poll already in flight finish
+      const pollsAtShutdown = sitePolls().length;
+      await sleep(200);
+
+      assert.equal(sitePolls().length, pollsAtShutdown);
+    });
+
+    it("stops retrying the startup when Homebridge shuts down", async () => {
+      h.somfy.siteListFailures = 1000;
+      h.createAccessory();
+      await waitFor(() => siteListRequests().length >= 2, "retrying");
+
+      h.shutdown();
+      await sleep(30);
+      const requestsAtShutdown = siteListRequests().length;
+      await sleep(200);
+
+      assert.equal(siteListRequests().length, requestsAtShutdown);
+    });
+
+    it("never piles up requests when Somfy answers slower than the polling interval", async () => {
+      h.somfy.siteResponseDelayMs = 150; // polling every 50 ms
+      h.createAccessory();
+
+      await waitFor(() => sitePolls().length >= 3, "several polls", 3000);
+      assert.equal(h.somfy.maxConcurrentSiteRequests, 1);
+    });
+  });
+});
