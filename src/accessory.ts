@@ -43,6 +43,7 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemTargetState, this.targetState());
     });
     void this.site.start();
+    api.on("shutdown", () => this.site?.stop());
 
     this.log.info("Security system finished initializing!");
   }
@@ -76,10 +77,15 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
         this.log.verbose(`Target state of security system was requested, returning: ${state}`);
         return state;
       })
-      .onSet((value: CharacteristicValue) => {
+      .onSet(async (value: CharacteristicValue) => {
         const level = this.toSecurityLevel(value);
         this.log.info(`Target state was set to: ${level}`);
-        this.requireSite().setTargetLevel(level);
+        try {
+          await this.requireSite().setTargetLevel(level);
+        } catch {
+          // shows "No Response" in the Home app instead of silently going back to the previous state
+          throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+        }
       });
 
     return service;
