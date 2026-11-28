@@ -25,3 +25,9 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Check that the published package loads
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/package-check"
+          tar -xzf "$RUNNER_TEMP"/homebridge-somfy-protect-*.tgz -C "$RUNNER_TEMP/package-check"
+          node -e "if (typeof require(process.argv[1]) !== 'function') process.exit(1)" "$RUNNER_TEMP/package-check/package/dist/index.js"
