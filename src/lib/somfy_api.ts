@@ -82,37 +82,35 @@ export class SomfyAPI {
   }
 
   private hasExpired() {
-    return this.token.issuance + this.token.expires_in - 1000 < new Date().getTime();
+    // issuance is in milliseconds, expires_in is in seconds: refresh one minute before expiry
+    return this.token.issuance + this.token.expires_in * 1000 - 60000 < new Date().getTime();
   }
 
   async updateToken() {
-    if (!!this.token && !this.hasExpired()) {
+    if (this.token && !this.hasExpired()) {
       return this.token;
-    } else if (this.token) {
+    }
+    if (this.token?.refresh_token) {
       try {
-        this.token = await this.getRefreshToken(this.token.refresh_token);
-        return this.token;
+        return await this.getRefreshToken(this.token.refresh_token);
       } catch (error: any) {
-        this.logger.error(error.message);
-        this.logger.error("Need authorization request!");
-        return error.message;
+        this.logger.warn(`Could not refresh token (${error.message}), requesting a new one`);
       }
-    } else {
-      try {
-        this.token = this.getNewToken();
-        return this.token;
-      } catch (error: any) {
-        this.logger.error(error);
-        this.logger.error(error.message);
-        this.logger.error("Need authorization request!");
-      }
+    }
+    try {
+      return await this.getNewToken();
+    } catch (error: any) {
+      this.token = null;
+      this.logger.error(error.message);
+      this.logger.error("Need authorization request!");
+      throw error;
     }
   }
 
   async getALLSites() {
-    const token = await this.updateToken();
-    const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
     try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
       return await axios.get(`${this.baseUrl}/site`, options);
     } catch (error: any) {
       this.logger.error(error.message);
@@ -120,9 +118,9 @@ export class SomfyAPI {
   }
 
   async getSite(siteId: string) {
-    const token = await this.updateToken();
-    const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
     try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
       return await axios.get(`${this.baseUrl}/site/${siteId}`, options);
     } catch (error: any) {
       this.logger.error(error.message);
@@ -130,9 +128,9 @@ export class SomfyAPI {
   }
 
   async getDevicesFromSiteId(siteId: string) {
-    const token = await this.updateToken();
-    const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
     try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
       return await axios.get(`${this.baseUrl}/site/${siteId}/device`, options);
     } catch (error: any) {
       this.logger.error(error.message);
@@ -140,9 +138,9 @@ export class SomfyAPI {
   }
 
   async getDevice(siteId: string, deviceId: string) {
-    const token = await this.updateToken();
-    const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
     try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
       return await axios.get(`${this.baseUrl}/site/${siteId}/device/${deviceId}`, options);
     } catch (error: any) {
       this.logger.error(error.message);
@@ -150,9 +148,9 @@ export class SomfyAPI {
   }
 
   async setSecurityLevel(siteId: string, status: "disarmed" | "armed" | "partial") {
-    const token = await this.updateToken();
-    const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
     try {
+      const token = await this.updateToken();
+      const options = {headers: {"Authorization": `Bearer ${token.access_token}`}};
       return await axios.put(`${this.baseUrl}/site/${siteId}/security`, {status}, options);
     } catch (error: any) {
       this.logger.error(error.message, error);
