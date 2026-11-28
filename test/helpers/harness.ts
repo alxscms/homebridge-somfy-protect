@@ -1,6 +1,6 @@
 import * as hap from "@homebridge/hap-nodejs";
 import type {AccessoryPlugin, API, Logging} from "homebridge";
-import {endpoints, timings} from "../../src/lib/settings";
+import {endpoints, timings} from "../../src/settings";
 import {FakeSomfy} from "./fake-somfy";
 import plugin = require("../../src/index");
 
@@ -18,7 +18,7 @@ export interface Harness {
   dispose(): Promise<void>;
 }
 
-type AccessoryConstructor = new (log: Logging, config: Record<string, unknown>) => AccessoryPlugin;
+type AccessoryConstructor = new (log: Logging, config: Record<string, unknown>, api: API) => AccessoryPlugin;
 
 /*
  * Loads the plugin the way Homebridge does (calling the exported initializer with an API object)
@@ -71,7 +71,7 @@ export async function createHarness(): Promise<Harness> {
         password: somfy.password,
         loggingAmount: 0,
         ...config,
-      });
+      }, api);
       accessories.push(accessory);
       return accessory;
     },
@@ -91,9 +91,9 @@ export async function createHarness(): Promise<Harness> {
  */
 function stopPollingFallback(accessory: AccessoryPlugin): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const site = (accessory as any).somfySite;
-  if (site && typeof site.stopPolling === "function") {
-    site.stopPolling();
+  const site = (accessory as any).site;
+  if (site && typeof site.stop === "function") {
+    site.stop();
   }
 }
 

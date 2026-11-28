@@ -1,0 +1,148 @@
+import type {AccessoryConfig, AccessoryPlugin, API, CharacteristicValue, HAP, Logging, Service} from "homebridge";
+import {PanicSwitchConfig, parseConfig} from "./config";
+import {LoggingAmount, PluginLog} from "./log";
+import {timings} from "./settings";
+import {SomfySite} from "./site";
+import {SomfyClient} from "./somfy/client";
+import type {SecurityLevel} from "./somfy/types";
+
+/*
+ * The HomeKit side of the plugin: a security system, plus an optional panic switch.
+ */
+export class SomfyProtectAccessory implements AccessoryPlugin {
+
+  private readonly hap: HAP;
+  private readonly log: PluginLog;
+  private readonly site: SomfySite | null = null;
+  private readonly services: Service[];
+
+  constructor(logging: Logging, rawConfig: AccessoryConfig, api: API) {
+    this.hap = api.hap;
+    const result = parseConfig(rawConfig);
+
+    if (!result.valid) {
+      this.log = new PluginLog(logging, LoggingAmount.OFF);
+      result.errors.forEach((error) => this.log.error(`Invalid config: ${error}`));
+      this.services = [this.createInformationService(result.name), this.createSecuritySystem(result.name)];
+      return;
+    }
+
+    const {config} = result;
+    this.log = new PluginLog(logging, config.loggingAmount);
+    const client = new SomfyClient({username: config.username, password: config.password}, this.log);
+    this.site = new SomfySite(client, this.log, config.siteId);
+
+    const securitySystem = this.createSecuritySystem(config.name);
+    this.services = [this.createInformationService(config.name), securitySystem];
+    if (config.panicSwitch) {
+      this.services.push(this.createPanicSwitch(config.panicSwitch));
+    }
+
+    this.site.onChange(() => {
+      securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemCurrentState, this.currentState());
+      securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemTargetState, this.targetState());
+    });
+    void this.site.start();
+
+    this.log.info("Security system finished initializing!");
+  }
+
+  getServices(): Service[] {
+    return this.services;
+  }
+
+  private createInformationService(name: string): Service {
+    return new this.hap.Service.AccessoryInformation()
+      .setCharacteristic(this.hap.Characteristic.Manufacturer, "Somfy")
+      .setCharacteristic(this.hap.Characteristic.Model, name);
+  }
+
+  private createSecuritySystem(name: string): Service {
+    const {SecuritySystemCurrentState: Current, SecuritySystemTargetState: Target} = this.hap.Characteristic;
+    const service = new this.hap.Service.SecuritySystem(name);
+
+    service.getCharacteristic(Current)
+      .setProps({validValues: [Current.AWAY_ARM, Current.NIGHT_ARM, Current.DISARMED, Current.ALARM_TRIGGERED]})
+      .onGet(() => {
+        const state = this.currentState();
+        this.log.verbose(`Current state of security system was requested, returning: ${state}`);
+        return state;
+      });
+
+    service.getCharacteristic(Target)
+      .setProps({validValues: [Target.AWAY_ARM, Target.NIGHT_ARM, Target.DISARM]})
+      .onGet(() => {
+        const state = this.targetState();
+        this.log.verbose(`Target state of security system was requested, returning: ${state}`);
+        return state;
+      })
+      .onSet((value: CharacteristicValue) => {
+        const level = this.toSecurityLevel(value);
+        this.log.info(`Target state was set to: ${level}`);
+        this.requireSite().setTargetLevel(level);
+      });
+
+    return service;
+  }
+
+  /*
+   * A momentary switch: turning it on triggers the alarm (only while armed), then it turns itself off.
+   * Turning it off does nothing: stopping an alarm is done by disarming the security system.
+   */
+  private createPanicSwitch({name, mode}: PanicSwitchConfig): Service {
+    const service = new this.hap.Service.Switch(name, "panic");
+    const resetSwitch = () => setTimeout(() => service.updateCharacteristic(this.hap.Characteristic.On, false), timings.panicSwitchResetDelay);
+
+    service.getCharacteristic(this.hap.Characteristic.On)
+      .onGet(() => false)
+      .onSet((value: CharacteristicValue) => {
+        if (value !== true) {
+          return;
+        }
+        void this.requireSite().triggerPanic(mode)
+          .then((triggered) => {
+            if (triggered) {
+              this.log.warn("Alarm triggered by the panic switch");
+            }
+          })
+          .finally(resetSwitch);
+      });
+
+    return service;
+  }
+
+  private requireSite(): SomfySite {
+    if (!this.site || !this.site.isInitialized()) {
+      throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+    }
+    return this.site;
+  }
+
+  private currentState(): number {
+    const level = this.requireSite().currentLevel!;
+    const {SecuritySystemCurrentState: Current} = this.hap.Characteristic;
+    const states: Record<SecurityLevel, number> = {armed: Current.AWAY_ARM, partial: Current.NIGHT_ARM, disarmed: Current.DISARMED};
+    return states[level];
+  }
+
+  private targetState(): number {
+    const level = this.requireSite().targetLevel!;
+    const {SecuritySystemTargetState: Target} = this.hap.Characteristic;
+    const states: Record<SecurityLevel, number> = {armed: Target.AWAY_ARM, partial: Target.NIGHT_ARM, disarmed: Target.DISARM};
+    return states[level];
+  }
+
+  private toSecurityLevel(value: CharacteristicValue): SecurityLevel {
+    const {SecuritySystemTargetState: Target} = this.hap.Characteristic;
+    switch (value) {
+      case Target.AWAY_ARM:
+        return "armed";
+      case Target.NIGHT_ARM:
+        return "partial";
+      case Target.DISARM:
+        return "disarmed";
+      default:
+        throw new this.hap.HapStatusError(this.hap.HAPStatus.INVALID_VALUE_IN_REQUEST);
+    }
+  }
+}
