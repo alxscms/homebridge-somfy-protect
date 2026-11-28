@@ -17,11 +17,12 @@
   },
   "main": "dist/index.js",
   "scripts": {
-    "lint": "eslint src/**.ts --max-warnings=0",
+    "lint": "eslint . --max-warnings=0",
+    "clean": "node -e \"for (const dir of ['dist', 'build-test']) require('fs').rmSync(dir, {recursive: true, force: true})\"",
+    "build": "npm run clean && tsc",
+    "test": "npm run clean && tsc -p tsconfig.test.json && node --test --test-force-exit \"build-test/test/**/*.test.js\"",
     "watch": "npm run build && npm link && nodemon",
-    "build": "rimraf ./dist && tsc",
-    "prepublishOnly": "npm run lint && npm run build",
-    "test": "rimraf ./build-test && tsc -p tsconfig.test.json && node --test --test-force-exit \"build-test/test/**/*.test.js\""
+    "prepublishOnly": "npm run lint && npm run build && npm test"
   },
   "keywords": [
     "homebridge-plugin",
@@ -30,15 +31,14 @@
     "somfy protect"
   ],
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@homebridge/hap-nodejs": "^2.3.1",
+    "@stylistic/eslint-plugin": "^6.0.1",
     "@types/node": "^22.20.7",
-    "@typescript-eslint/eslint-plugin": "^5.4.0",
-    "@typescript-eslint/parser": "^5.4.0",
-    "eslint": "^8.3.0",
-    "homebridge": "^1.3.8",
-    "nodemon": "^2.0.15",
-    "rimraf": "^3.0.2",
-    "ts-node": "^10.4.0",
-    "typescript": "^5.9.3"
+    "eslint": "^10.16.0",
+    "homebridge": "^1.11.4",
+    "nodemon": "^3.1.14",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

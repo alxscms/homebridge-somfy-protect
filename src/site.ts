@@ -116,7 +116,8 @@ export class SomfySite {
 
     const site = this.configuredSiteId ? sites.find((s) => s.site_id === this.configuredSiteId) : sites[0];
     if (!site) {
-      this.log.error(`Could not retrieve site: the siteId "${this.configuredSiteId}" you have configured can not be found on your somfy account`);
+      this.log.error(`Could not retrieve site: the siteId "${this.configuredSiteId}" you have configured ` +
+        "can not be found on your somfy account");
       this.logSites(sites, (message) => this.log.error(message));
       return undefined;
     }

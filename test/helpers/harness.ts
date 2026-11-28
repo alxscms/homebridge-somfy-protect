@@ -2,7 +2,7 @@ import * as hap from "@homebridge/hap-nodejs";
 import type {AccessoryPlugin, API, Logging} from "homebridge";
 import {endpoints, timings} from "../../src/settings";
 import {FakeSomfy} from "./fake-somfy";
-import plugin = require("../../src/index");
+import plugin from "../../src/index";
 
 export {hap};
 
@@ -90,11 +90,7 @@ export async function createHarness(): Promise<Harness> {
  * accessories from one test don't keep polling the server of the next one.
  */
 function stopPollingFallback(accessory: AccessoryPlugin): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const site = (accessory as any).site;
-  if (site && typeof site.stop === "function") {
-    site.stop();
-  }
+  (accessory as unknown as {site?: {stop(): void} | null}).site?.stop();
 }
 
 export async function waitFor(condition: () => boolean, description: string, timeoutMs = 2000): Promise<void> {
