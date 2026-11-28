@@ -4,6 +4,7 @@ import {LoggingAmount, PluginLog} from "./log";
 import {timings} from "./settings";
 import {SomfySite} from "./site";
 import {SomfyClient} from "./somfy/client";
+import {SomfyEvents} from "./somfy/events";
 import type {SecurityLevel} from "./somfy/types";
 
 /*
@@ -43,7 +44,11 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemTargetState, this.targetState());
     });
     void this.site.start();
-    api.on("shutdown", () => this.site?.stop());
+    const events = this.startRealtimeEvents(config.realtimeEvents, client, this.site);
+    api.on("shutdown", () => {
+      events?.stop();
+      this.site?.stop();
+    });
 
     this.log.info("Security system finished initializing!");
   }
@@ -118,6 +123,19 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
     return service;
   }
 
+  private startRealtimeEvents(enabled: boolean, client: SomfyClient, site: SomfySite): SomfyEvents | undefined {
+    if (!enabled) {
+      return undefined;
+    }
+    if (!SomfyEvents.isSupported()) {
+      this.log.always("Realtime events (instant updates, triggered alarm) need Node.js 22 or newer: using polling only");
+      return undefined;
+    }
+    const events = new SomfyEvents(client, this.log, (event) => site.handleEvent(event));
+    events.start();
+    return events;
+  }
+
   private requireSite(): SomfySite {
     if (!this.site || !this.site.isInitialized()) {
       throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
@@ -126,8 +144,12 @@ export class SomfyProtectAccessory implements AccessoryPlugin {
   }
 
   private currentState(): number {
-    const level = this.requireSite().currentLevel!;
+    const site = this.requireSite();
     const {SecuritySystemCurrentState: Current} = this.hap.Characteristic;
+    if (site.isAlarmInProgress()) {
+      return Current.ALARM_TRIGGERED;
+    }
+    const level = site.currentLevel!;
     const states: Record<SecurityLevel, number> = {armed: Current.AWAY_ARM, partial: Current.NIGHT_ARM, disarmed: Current.DISARMED};
     return states[level];
   }

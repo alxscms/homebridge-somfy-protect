@@ -44,6 +44,15 @@ If your somfy account has multiple homes set up, you can specify which home the 
 }
 ```
 
+### Realtime events
+
+The plugin listens to Somfy's realtime events, the same way the Somfy app does:
+
+- arming and disarming from the Somfy app, a key fob or a keypad show up in HomeKit instantly
+- during an intrusion or a panic alarm, HomeKit shows the security system as **triggered** (critical notification in the Home app), until the alarm ends or is disarmed
+
+The plugin also keeps polling Somfy every 10 seconds as a fallback. Realtime events need Node.js 22 or newer: on older versions the plugin only polls. Set `"realtimeEvents": false` to turn them off.
+
 ### Panic switch (optional)
 
 Set `"panicSwitch": true` to add a switch that triggers the alarm when turned on. It is meant for HomeKit automations, for example triggering the Somfy siren when a non-Somfy motion sensor detects movement.

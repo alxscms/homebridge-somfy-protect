@@ -1,6 +1,7 @@
 import type {PluginLog} from "./log";
 import {timings} from "./settings";
 import {errorMessage, SomfyAuthError, SomfyClient} from "./somfy/client";
+import type {SomfyEvent} from "./somfy/events";
 import type {PanicType, SecurityLevel, Site} from "./somfy/types";
 
 type FindSiteResult =
@@ -21,6 +22,10 @@ export class SomfySite {
   private retryTimer: NodeJS.Timeout | null = null;
   private failedStarts = 0;
   private polling = false;
+  /** Bumped on every realtime event, so that a poll answered before it is not applied after it. */
+  private revision = 0;
+  private alarmInProgress = false;
+  private alarmEndTimer: NodeJS.Timeout | null = null;
   private stopped = false;
   private readonly listeners: Array<() => void> = [];
 
@@ -40,6 +45,11 @@ export class SomfySite {
 
   isInitialized(): boolean {
     return this.siteId !== null && this.current !== null;
+  }
+
+  /** An alarm (intrusion or panic) is in progress, as reported by the realtime events. */
+  isAlarmInProgress(): boolean {
+    return this.alarmInProgress;
   }
 
   isArmed(): boolean {
@@ -82,6 +92,7 @@ export class SomfySite {
   stop(): void {
     this.stopped = true;
     this.stopPolling();
+    this.clearAlarmEndTimer();
     if (this.retryTimer !== null) {
       clearTimeout(this.retryTimer);
       this.retryTimer = null;
@@ -101,6 +112,9 @@ export class SomfySite {
     this.log.verbose(`Setting security level to ${level}`);
     try {
       await this.client.setSecurityLevel(this.siteId, level);
+      if (level === "disarmed") {
+        this.endAlarm();
+      }
     } catch (error) {
       this.log.error(`Could not set the security level to ${level}: ${errorMessage(error)}`);
       this.target = this.current;
@@ -131,6 +145,28 @@ export class SomfySite {
     } catch (error) {
       this.log.error(errorMessage(error));
       return false;
+    }
+  }
+
+  /** Applies a realtime event from Somfy. Events about other sites of the account are ignored. */
+  handleEvent(event: SomfyEvent): void {
+    if (this.siteId === null || event.siteId !== this.siteId) {
+      return;
+    }
+    this.revision++;
+    switch (event.kind) {
+      case "securityLevel":
+        if (event.level === "disarmed") {
+          this.endAlarm();
+        }
+        this.updateCurrent(event.level);
+        break;
+      case "alarmStart":
+        this.startAlarm(event.cause, event.endsAt);
+        break;
+      case "alarmEnd":
+        this.endAlarm();
+        break;
     }
   }
 
@@ -215,8 +251,12 @@ export class SomfySite {
       return;
     }
     this.polling = true;
+    const revision = this.revision;
     try {
       const site = await this.client.getSite(this.siteId);
+      if (revision !== this.revision) {
+        return; // a realtime event arrived meanwhile and is more recent than this answer
+      }
       this.log.verbose(`Polled security level: ${site.security_level}`);
       this.updateCurrent(site.security_level);
     } catch (error) {
@@ -232,6 +272,42 @@ export class SomfySite {
       this.target = level; // the level may have been changed outside HomeKit
       this.log.info(`Current state changed: ${level}`);
       this.notify();
+    }
+  }
+
+  /*
+   * Somfy gives the time the siren stops (end_at): the alarm is considered over then, unless
+   * "alarm.end" or a disarm arrives first. Without end_at, it ends after maxAlarmDuration at the latest,
+   * so that a missed "alarm.end" (e.g. during a reconnection) can't leave HomeKit stuck on "triggered".
+   */
+  private startAlarm(cause: "trespass" | "panic", endsAt: number | null): void {
+    this.clearAlarmEndTimer();
+    if (endsAt !== null && endsAt <= Date.now()) {
+      return; // already over, e.g. an old event replayed after a reconnection
+    }
+    this.alarmInProgress = true;
+    this.log.warn(`Alarm triggered (${cause === "panic" ? "panic" : "intrusion"})`);
+    const duration = endsAt !== null ? endsAt - Date.now() : timings.maxAlarmDuration;
+    this.alarmEndTimer = setTimeout(() => {
+      this.alarmEndTimer = null;
+      this.endAlarm();
+    }, duration);
+    this.notify();
+  }
+
+  private endAlarm(): void {
+    this.clearAlarmEndTimer();
+    if (this.alarmInProgress) {
+      this.alarmInProgress = false;
+      this.log.info("Alarm ended");
+      this.notify();
+    }
+  }
+
+  private clearAlarmEndTimer(): void {
+    if (this.alarmEndTimer !== null) {
+      clearTimeout(this.alarmEndTimer);
+      this.alarmEndTimer = null;
     }
   }
 
