@@ -6,6 +6,7 @@
 export const endpoints = {
   token: "https://sso.myfox.io/oauth/oauth/v2/token",
   api: "https://api.myfox.io/v3",
+  events: "wss://websocket.myfox.io/events/websocket",
 };
 
 export const timings = {
@@ -15,4 +16,11 @@ export const timings = {
   /** First retry delay when the site can't be loaded at startup, doubled on each failure. */
   startRetryDelay: 10000,
   maxStartRetryDelay: 5 * 60 * 1000,
+  /** First reconnection delay of the realtime events connection, doubled on each failure. */
+  eventsReconnectDelay: 5000,
+  maxEventsReconnectDelay: 5 * 60 * 1000,
+  /** Reconnect when no event arrived for this long, in case the connection silently died. */
+  eventsIdleTimeout: 30 * 60 * 1000,
+  /** How long an alarm is shown as triggered when Somfy gives no end time and no end event arrives. */
+  maxAlarmDuration: 15 * 60 * 1000,
 };

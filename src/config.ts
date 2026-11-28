@@ -13,6 +13,7 @@ export interface PluginConfig {
   password: string;
   loggingAmount: LoggingAmount;
   siteId: string | undefined;
+  realtimeEvents: boolean;
   panicSwitch: PanicSwitchConfig | undefined;
 }
 
@@ -51,6 +52,7 @@ export function parseConfig(raw: AccessoryConfig): ConfigResult {
       password: password!,
       loggingAmount: parseLoggingAmount(raw.loggingAmount),
       siteId: optionalString(raw.siteId),
+      realtimeEvents: raw.realtimeEvents !== false,
       panicSwitch: raw.panicSwitch === true
         ? {
           name: optionalString(raw.panicSwitchName) ?? `${name} Panic`,

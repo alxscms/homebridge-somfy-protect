@@ -77,6 +77,18 @@ export class SomfyClient {
     await this.request("POST", `/site/${encodeURIComponent(siteId)}/panic`, {type});
   }
 
+  /** A valid access token, for the realtime events connection. */
+  async getAccessToken(): Promise<string> {
+    return (await this.getToken()).accessToken;
+  }
+
+  /** Forgets the access token Somfy rejected, so that the next call refreshes it. */
+  invalidateAccessToken(): void {
+    if (this.token) {
+      this.token = {...this.token, expiresAt: 0};
+    }
+  }
+
   private async request(method: string, path: string, body?: unknown): Promise<unknown> {
     const token = await this.getToken();
     return this.send(`${this.apiUrl}${path}`, method, body, token.accessToken);

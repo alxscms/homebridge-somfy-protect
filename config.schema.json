@@ -41,6 +41,13 @@
         "required": false,
         "description": "If you have multiple homes set up on your somfy account, you can specify it's 'Site ID' here so that the plugin knows which home to use. See available site IDs in plugin logs."
       },
+      "realtimeEvents": {
+        "title": "Realtime events",
+        "type": "boolean",
+        "default": true,
+        "required": false,
+        "description": "Receives changes and alarms from Somfy as they happen, like the Somfy app: arming and disarming show up instantly, and HomeKit shows the alarm as triggered during an intrusion. Needs Node.js 22 or newer (polling only on older versions)."
+      },
       "panicSwitch": {
         "title": "Panic switch",
         "type": "boolean",
