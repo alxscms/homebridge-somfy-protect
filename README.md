@@ -14,6 +14,7 @@
   <a href="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml"><img src="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/homebridge-1.6%20%7C%202.x-blueviolet" alt="Homebridge 1.6 and 2.x">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/alxscms/homebridge-somfy-protect" alt="License"></a>
+  <a href="https://ko-fi.com/alxscms"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
 ---
@@ -135,6 +136,10 @@ npm run watch    # run a local Homebridge with the plugin, using the config in ~
 ## Disclaimer
 
 This is an unofficial plugin, not affiliated with or endorsed by Somfy. It relies on the same API as the Somfy Protect app, which Somfy may change at any time.
+
+## Support
+
+If this plugin is useful to you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/alxscms) ☕ Thank you!
 
 ## License
 
