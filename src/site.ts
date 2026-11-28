@@ -1,7 +1,11 @@
 import type {PluginLog} from "./log";
 import {timings} from "./settings";
-import {errorMessage, SomfyClient} from "./somfy/client";
+import {errorMessage, SomfyAuthError, SomfyClient} from "./somfy/client";
 import type {PanicType, SecurityLevel, Site} from "./somfy/types";
+
+type FindSiteResult =
+  | {found: true; site: Site}
+  | {found: false; retry: boolean};
 
 /*
  * Keeps track of the security level of one Somfy site: finds the site, polls it,
@@ -14,6 +18,9 @@ export class SomfySite {
   private target: SecurityLevel | null = null;
   private pollTimer: NodeJS.Timeout | null = null;
   private resumeTimer: NodeJS.Timeout | null = null;
+  private retryTimer: NodeJS.Timeout | null = null;
+  private failedStarts = 0;
+  private polling = false;
   private stopped = false;
   private readonly listeners: Array<() => void> = [];
 
@@ -39,42 +46,69 @@ export class SomfySite {
     return this.current === "armed" || this.current === "partial";
   }
 
-  /** Called whenever the current level changes (from polling or after a command). */
+  /** Called whenever the current or target level changes outside a HomeKit request. */
   onChange(listener: () => void): void {
     this.listeners.push(listener);
   }
 
+  /*
+   * Finds the site and starts polling it. When Somfy can't be reached, tries again later
+   * (10 s, then doubling up to 5 min) instead of staying broken until Homebridge restarts.
+   */
   async start(): Promise<void> {
-    const site = await this.findSite();
-    if (site) {
-      this.siteId = site.site_id;
-      this.current = site.security_level;
-      this.target = site.security_level;
+    if (this.stopped) {
+      return;
+    }
+    const result = await this.findSite();
+    if (this.stopped) {
+      return;
+    }
+    if (result.found) {
+      if (this.failedStarts > 0) {
+        this.log.always("Connected to Somfy");
+      }
+      this.failedStarts = 0;
+      this.siteId = result.site.site_id;
+      this.current = result.site.security_level;
+      this.target = result.site.security_level;
+      this.notify();
       this.startPolling();
+    } else if (result.retry) {
+      this.scheduleStartRetry();
     }
   }
 
-  /** Stops polling for good, including a resume scheduled after a command. */
+  /** Stops for good: polling, a resume scheduled after a command, and startup retries. */
   stop(): void {
     this.stopped = true;
     this.stopPolling();
+    if (this.retryTimer !== null) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
   }
 
-  setTargetLevel(level: SecurityLevel): void {
-    this.target = level;
+  /*
+   * Sends a new security level to Somfy. Throws when Somfy rejects it, after putting the target
+   * back to the current level so that HomeKit doesn't stay stuck on "Arming…".
+   */
+  async setTargetLevel(level: SecurityLevel): Promise<void> {
     if (this.siteId === null) {
-      return;
+      throw new Error("The Somfy site is not initialized yet");
     }
+    this.target = level;
     this.stopPolling();
     this.log.verbose(`Setting security level to ${level}`);
-    this.client.setSecurityLevel(this.siteId, level)
-      .catch((error) => this.log.error(errorMessage(error)))
-      .finally(() => {
-        this.resumeTimer = setTimeout(() => {
-          this.resumeTimer = null;
-          this.startPolling();
-        }, timings.resumePollingDelay);
-      });
+    try {
+      await this.client.setSecurityLevel(this.siteId, level);
+    } catch (error) {
+      this.log.error(`Could not set the security level to ${level}: ${errorMessage(error)}`);
+      this.target = this.current;
+      this.notify();
+      throw error;
+    } finally {
+      this.scheduleResumePolling();
+    }
   }
 
   /*
@@ -100,18 +134,22 @@ export class SomfySite {
     }
   }
 
-  private async findSite(): Promise<Site | undefined> {
+  private async findSite(): Promise<FindSiteResult> {
     let sites: Site[];
     try {
       sites = await this.client.getSites();
     } catch (error) {
+      if (error instanceof SomfyAuthError) {
+        this.log.error(`${error.message}, then restart Homebridge`);
+        return {found: false, retry: false};
+      }
       this.log.error(`Could not retrieve site: ${errorMessage(error)}`);
-      return undefined;
+      return {found: false, retry: true};
     }
 
     if (sites.length === 0) {
       this.log.error("Could not retrieve site: no sites are configured on your somfy account");
-      return undefined;
+      return {found: false, retry: false};
     }
 
     const site = this.configuredSiteId ? sites.find((s) => s.site_id === this.configuredSiteId) : sites[0];
@@ -119,7 +157,7 @@ export class SomfySite {
       this.log.error(`Could not retrieve site: the siteId "${this.configuredSiteId}" you have configured ` +
         "can not be found on your somfy account");
       this.logSites(sites, (message) => this.log.error(message));
-      return undefined;
+      return {found: false, retry: false};
     }
 
     if (sites.length > 1) {
@@ -128,12 +166,29 @@ export class SomfySite {
         "To use an other site, specify site ID in the plugin config under the name \"siteId\".");
       this.logSites(sites, logLine);
     }
-    return site;
+    return {found: true, site};
   }
 
   private logSites(sites: Site[], logLine: (message: string) => void): void {
     logLine("Possible sites detected on your somfy account:");
     sites.forEach((site, index) => logLine(`Site ${index + 1}: ${site.name}, site ID: ${site.site_id}`));
+  }
+
+  private scheduleStartRetry(): void {
+    const delay = Math.min(timings.startRetryDelay * 2 ** this.failedStarts, timings.maxStartRetryDelay);
+    this.failedStarts++;
+    this.log.warn(`Will try to connect to Somfy again in ${Math.round(delay / 1000)} s`);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.start();
+    }, delay);
+  }
+
+  private scheduleResumePolling(): void {
+    this.resumeTimer = setTimeout(() => {
+      this.resumeTimer = null;
+      this.startPolling();
+    }, timings.resumePollingDelay);
   }
 
   private startPolling(): void {
@@ -154,16 +209,20 @@ export class SomfySite {
     }
   }
 
+  /** Skipped while the previous poll is still waiting for Somfy, so slow responses don't pile up. */
   private async poll(): Promise<void> {
-    if (this.siteId === null) {
+    if (this.siteId === null || this.polling) {
       return;
     }
+    this.polling = true;
     try {
       const site = await this.client.getSite(this.siteId);
       this.log.verbose(`Polled security level: ${site.security_level}`);
       this.updateCurrent(site.security_level);
     } catch (error) {
       this.log.error(errorMessage(error));
+    } finally {
+      this.polling = false;
     }
   }
 
@@ -172,7 +231,11 @@ export class SomfySite {
       this.current = level;
       this.target = level; // the level may have been changed outside HomeKit
       this.log.info(`Current state changed: ${level}`);
-      this.listeners.forEach((listener) => listener());
+      this.notify();
     }
+  }
+
+  private notify(): void {
+    this.listeners.forEach((listener) => listener());
   }
 }

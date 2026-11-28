@@ -16,6 +16,14 @@ export class SomfyApiError extends Error {
   }
 }
 
+/** The credentials were rejected: retrying won't help until the config is fixed. */
+export class SomfyAuthError extends SomfyApiError {
+  constructor(message: string, status?: number) {
+    super(message, status);
+    this.name = "SomfyAuthError";
+  }
+}
+
 interface Credentials {
   username: string;
   password: string;
@@ -108,7 +116,10 @@ export class SomfyClient {
       });
     } catch (error) {
       this.token = null;
-      this.log.error(`Could not log in to Somfy (${errorMessage(error)}): check the username and password in the plugin config`);
+      if (error instanceof SomfyApiError && error.status !== undefined && error.status >= 400 && error.status < 500) {
+        throw new SomfyAuthError(
+          `Somfy rejected the login (${errorMessage(error)}): check the username and password in the plugin config`, error.status);
+      }
       throw error;
     }
   }
