@@ -1,5 +1,8 @@
-# Ignore source code
+# Ignore source code and tests
 src
+test
+build-test
+tsconfig.test.json
 
 # ------------- Defaults ------------- #
 
