@@ -29,9 +29,6 @@
     "somfy",
     "somfy protect"
   ],
-  "dependencies": {
-    "axios": "^0.24.0"
-  },
   "devDependencies": {
     "@homebridge/hap-nodejs": "^2.3.1",
     "@types/node": "^22.20.7",
