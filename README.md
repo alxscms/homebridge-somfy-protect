@@ -44,6 +44,29 @@ If your somfy account has multiple homes set up, you can specify which home the 
 }
 ```
 
+### Panic switch (optional)
+
+Set `"panicSwitch": true` to add a switch that triggers the alarm when turned on. It is meant for HomeKit automations, for example triggering the Somfy siren when a non-Somfy motion sensor detects movement.
+
+```
+{
+  "accessory": "SomfyProtect",
+  "name": "Somfy Protect",
+  "username": "my.somfy@account.fr",
+  "password": "my.somfy.account.password",
+  "panicSwitch": true,
+  "panicSwitchName": "Somfy Protect Panic",
+  "panicMode": "alarm"
+}
+```
+
+- `panicSwitchName` (optional): name of the switch in HomeKit, `<name> Panic` by default.
+- `panicMode` (optional): `alarm` (default) sounds the siren, `silent` triggers the alarm without the siren.
+
+To avoid false alarms, the switch only triggers the alarm while it is armed (away or night mode), and it turns itself off right away. Turning it off does not stop the alarm: disarm the security system to do that.
+
+**Be careful:** HomeKit does not ask for confirmation before an automation, a scene or a voice command turns on a switch, and a triggered alarm may alert your monitoring service.
+
 ## Help & Support
 Any feedback is welcome. For bugs, feature requests, open an issue here :)
 

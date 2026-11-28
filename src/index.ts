@@ -12,6 +12,9 @@ import {
 } from "homebridge";
 import {HomekitSomfySite, State} from "./lib/homekit_somfy_site";
 import {LoggingAmount} from "./lib/logging_amout";
+import {PanicType} from "./lib/somfy_api";
+
+const PANIC_SWITCH_RESET_DELAY = 1000;
 
 let hap: HAP;
 
@@ -46,6 +49,7 @@ class SomfyProtect implements AccessoryPlugin {
 
   private readonly informationService: Service;
   private readonly securitySystemService: Service;
+  private readonly panicSwitchService: Service | null = null;
 
   constructor(logger: Logging, config: AccessoryConfig) {
     this.logger = logger;
@@ -108,6 +112,13 @@ class SomfyProtect implements AccessoryPlugin {
       this.securitySystemService.updateCharacteristic(hap.Characteristic.SecuritySystemTargetState, this.somfySite.getTargetState());
     });
 
+    if (config.panicSwitch === true) {
+      this.panicSwitchService = this.createPanicSwitch(
+        (config.panicSwitchName as string) || `${this.name} Panic`,
+        config.panicMode === "silent" ? "silent" : "alarm"
+      );
+    }
+
     // logging
     if (this.loggingAmount > LoggingAmount.OFF) {
       this.logger.info("Security system finished initializing!");
@@ -120,10 +131,38 @@ class SomfyProtect implements AccessoryPlugin {
    * It should return all services which should be added to the accessory.
    */
   getServices(): Service[] {
-    return [
-      this.informationService,
-      this.securitySystemService
-    ];
+    const services = [this.informationService, this.securitySystemService];
+    if (this.panicSwitchService) {
+      services.push(this.panicSwitchService);
+    }
+    return services;
+  }
+
+  /*
+   * A momentary switch: turning it on triggers the alarm (only while armed), then it turns itself off.
+   * Turning it off does nothing: stopping an alarm is done by disarming the security system.
+   */
+  private createPanicSwitch(name: string, mode: PanicType): Service {
+    const service = new hap.Service.Switch(name, "panic");
+    const resetSwitch = () => setTimeout(() => service.updateCharacteristic(hap.Characteristic.On, false), PANIC_SWITCH_RESET_DELAY);
+
+    service.getCharacteristic(hap.Characteristic.On)
+      .on(CharacteristicEventTypes.GET, (callback: CharacteristicGetCallback) => callback(null, false))
+      .on(CharacteristicEventTypes.SET, (value: CharacteristicValue, callback: CharacteristicSetCallback) => {
+        callback(null);
+        if (value !== true) {
+          return;
+        }
+        this.somfySite.triggerPanic(mode)
+          .then((triggered) => {
+            if (triggered) {
+              this.logger.warn("Alarm triggered by the panic switch");
+            }
+          })
+          .finally(resetSwitch);
+      });
+
+    return service;
   }
 
 }

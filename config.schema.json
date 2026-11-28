@@ -40,6 +40,31 @@
         "type": "string",
         "required": false,
         "description": "If you have multiple homes set up on your somfy account, you can specify it's 'Site ID' here so that the plugin knows which home to use. See available site IDs in plugin logs."
+      },
+      "panicSwitch": {
+        "title": "Panic switch",
+        "type": "boolean",
+        "default": false,
+        "required": false,
+        "description": "Adds a switch that triggers the alarm when turned on, e.g. from a HomeKit automation using a non-Somfy sensor. It only works while the alarm is armed (away or night) and turns itself off right away. Warning: HomeKit does not ask for confirmation before an automation turns on a switch, and a triggered alarm may alert your monitoring service."
+      },
+      "panicSwitchName": {
+        "title": "Panic switch name",
+        "type": "string",
+        "required": false,
+        "placeholder": "Somfy Protect Panic",
+        "condition": {"functionBody": "return model.panicSwitch === true;"}
+      },
+      "panicMode": {
+        "title": "Panic mode",
+        "type": "string",
+        "default": "alarm",
+        "required": false,
+        "oneOf": [
+          {"title": "Alarm (with siren)", "enum": ["alarm"]},
+          {"title": "Silent (no siren)", "enum": ["silent"]}
+        ],
+        "condition": {"functionBody": "return model.panicSwitch === true;"}
       }
     }
   }
