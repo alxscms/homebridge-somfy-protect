@@ -122,3 +122,5 @@ dist
 .idea
 
 token.json
+# test build
+build-test
