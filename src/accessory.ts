@@ -33,6 +33,7 @@ export class SomfyProtectLegacyAccessory implements AccessoryPlugin {
 
   private serviceHost(): ServiceHost {
     return {
+      hasService: () => false, // nothing is restored: Homebridge creates accessory plugins at every start
       service: (type, name, subtype) => {
         const service = new type(name, subtype as string);
         this.services.push(service);

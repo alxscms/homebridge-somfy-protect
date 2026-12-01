@@ -55,6 +55,13 @@
         "required": false,
         "description": "Shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering, on the alarm in the Home app. The logs name the device."
       },
+      "homeMode": {
+        "title": "Home mode",
+        "type": "boolean",
+        "default": false,
+        "required": false,
+        "description": "Offers \"Home\" in the Home app, besides \"Away\", \"Night\" and \"Off\". Home and Night both arm the Somfy partial mode."
+      },
       "panicSwitch": {
         "title": "Panic switch",
         "type": "boolean",

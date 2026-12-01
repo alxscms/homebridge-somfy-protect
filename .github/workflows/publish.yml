@@ -1,0 +1,34 @@
+name: Publish
+
+# Publishes to npm when a GitHub release is published, with npm trusted publishing:
+# no npm token is stored in GitHub, and npm shows where the package was built (provenance).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write # lets npm check that the package is published by this workflow
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # never use a cache to build a release
+      - name: Check that the release tag matches the package version
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "The release tag $GITHUB_REF_NAME does not match the package version $version"
+            exit 1
+          fi
+      - run: npm ci
+      # prepublishOnly runs the lint, the tests and the build
+      - name: Publish (prereleases under the "next" tag)
+        run: npm publish ${{ github.event.release.prerelease && '--tag next' || '' }}

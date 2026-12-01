@@ -1,12 +1,12 @@
 {
   "name": "homebridge-somfy-protect",
   "displayName": "Somfy Protect",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Control your Somfy Protect alarm from Apple HomeKit, with instant updates and triggered alarm notifications.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git://github.com/alxscms/homebridge-somfy-protect.git"
+    "url": "git+https://github.com/alxscms/homebridge-somfy-protect.git"
   },
   "homepage": "https://github.com/alxscms/homebridge-somfy-protect#readme",
   "bugs": {

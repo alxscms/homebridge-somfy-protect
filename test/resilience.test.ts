@@ -62,6 +62,18 @@ describe("resilience", () => {
       assert.ok(h.logs.some((l) => l.level === "error" && /Could not set the security level to armed/.test(l.message)));
     });
 
+    it("logs why Somfy refused the command", async () => {
+      h.somfy.refuseSecurity = "A door is open";
+      const accessory = h.createAccessory();
+      await waitFor(() => sitePolls().length >= 1, "initialized and polling");
+      const security = service(accessory, hap.Service.SecuritySystem);
+
+      await assert.rejects(security.getCharacteristic(Target).handleSetRequest(Target.AWAY_ARM));
+
+      assert.ok(h.logs.some((l) => l.level === "error"
+        && /Could not set the security level to armed: .*status 400: A door is open$/.test(l.message)));
+    });
+
     it("resumes polling after a failed command", async () => {
       h.somfy.failSecurity = true;
       const accessory = h.createAccessory();

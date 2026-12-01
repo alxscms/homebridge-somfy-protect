@@ -43,6 +43,8 @@ export function isTokenResponse(value: unknown): value is TokenResponse {
 
 /** One Somfy device (detector, siren, keypad, box...), reduced to what tells its health. */
 export interface DeviceHealth {
+  /** Somfy's ID of the device, as in realtime events. */
+  id: string | null;
   label: string;
   /** Battery level in percent, or null for devices on mains power (box, camera). */
   batteryLevel: number | null;
@@ -70,6 +72,7 @@ const PROBLEMS: Record<string, string> = {
  */
 export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
   const device = value as {
+    device_id?: unknown;
     label?: unknown;
     device_definition?: {type?: unknown; label?: unknown};
     version?: unknown;
@@ -97,7 +100,8 @@ export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
   const onMains = status.power_mode === "current" ? true : status.power_mode === "battery" ? false : null;
   const model = typeof device.device_definition?.label === "string" ? device.device_definition.label : null;
   const firmware = typeof device.version === "string" ? device.version : null;
-  return {label, batteryLevel, problems, onMains, isBox: type === "box", model, firmware};
+  const id = typeof device.device_id === "string" ? device.device_id : null;
+  return {id, label, batteryLevel, problems, onMains, isBox: type === "box", model, firmware};
 }
 
 function isOffline(status: Record<string, unknown>): boolean {

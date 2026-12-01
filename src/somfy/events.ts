@@ -5,7 +5,8 @@ import {isSecurityLevel, SecurityLevel} from "./types";
 
 export type SomfyEvent =
   | {kind: "securityLevel"; siteId: string; level: SecurityLevel}
-  | {kind: "alarmStart"; siteId: string; cause: "trespass" | "panic"; endsAt: number | null}
+  /** deviceId: the detector that triggered an intrusion alarm, when Somfy says. */
+  | {kind: "alarmStart"; siteId: string; cause: "trespass" | "panic"; endsAt: number | null; deviceId: string | null}
   | {kind: "alarmEnd"; siteId: string}
   /** The status of a device changed (battery, lost, offline...): it carries no alarm state. */
   | {kind: "deviceChange"; siteId: string};
@@ -187,6 +188,7 @@ function toEvent(message: Record<string, unknown>): SomfyEvent | undefined {
         siteId,
         cause: message.key === "alarm.panic" ? "panic" : "trespass",
         endsAt: parseTime(message.end_at),
+        deviceId: typeof message.device_id === "string" ? message.device_id : null,
       };
     case "alarm.end":
       return {kind: "alarmEnd", siteId};

@@ -21,9 +21,9 @@
 
 ## Features
 
-- **Arm and disarm from HomeKit**: away, night and off, from the Home app, Siri or automations.
+- **Arm and disarm from HomeKit**: away, night and off (and optionally home), from the Home app, Siri or automations.
 - **Instant updates**: arming or disarming from the Somfy app, a key fob or a keypad shows up in HomeKit right away.
-- **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification.
+- **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification. The logs name the detector that triggered it.
 - **Device status**: the Home app shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering.
 - **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
 - **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
@@ -70,6 +70,7 @@ That's it: the alarm shows up in the Home app as a security system.
 | `siteId` | first site | Which home to use when your Somfy account has several. The available site IDs are listed in the Homebridge logs at startup. |
 | `realtimeEvents` | `true` | Instant updates and triggered alarm, see [Realtime events](#realtime-events). |
 | `deviceStatus` | `true` | Low battery and fault on the alarm, see [Device status](#device-status). |
+| `homeMode` | `false` | Offers Home besides Night, both arming Somfy in partial mode, see [Alarm modes](#alarm-modes). |
 | `loggingAmount` | `0` | `0` errors and warnings only, `1` also state changes, `2` everything (useful to report a bug). |
 | `panicSwitch` | `false` | Adds a panic switch, see [Panic switch](#panic-switch). |
 | `panicSwitchName` | `<name> Panic` | Name of the panic switch in HomeKit. |
@@ -82,8 +83,10 @@ That's it: the alarm shows up in the Home app as a security system.
 | Away | Armed |
 | Night | Partial |
 | Off | Disarmed |
-| Home | *not available* (Somfy has no equivalent) |
+| Home | Partial, with `"homeMode": true` (not offered otherwise) |
 | Triggered | An intrusion or panic alarm is in progress |
+
+Somfy has one partial mode, while HomeKit has two: Home and Night. Set `"homeMode": true` to offer Home too, e.g. for "Hey Siri, set the alarm to home" or for scenes that use it. Home and Night then both arm Somfy in partial mode, and the Home app shows the one you chose last. Partial mode set outside HomeKit (Somfy app, key fob, keypad) shows as Night until you choose Home.
 
 ## Updating from 1.x
 
@@ -98,7 +101,7 @@ Since 2.0, the plugin is configured in the `platforms` section of `config.json` 
 The plugin listens to Somfy's realtime events, the same way the Somfy app does:
 
 - arming and disarming from anywhere (Somfy app, key fob, keypad, HomeKit) shows up in HomeKit instantly
-- during an intrusion or a panic alarm, HomeKit shows the alarm as **triggered** until the alarm ends or is disarmed
+- during an intrusion or a panic alarm, HomeKit shows the alarm as **triggered** until the alarm ends or is disarmed, and the logs name the detector that triggered it, e.g. `Alarm triggered (intrusion) by Front door`
 
 The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stays right even if an event is missed. Realtime events need Node.js 22 or newer: on older versions the plugin only does these checks. Set `"realtimeEvents": false` to turn them off.
 
@@ -134,7 +137,7 @@ To avoid false alarms, the switch only triggers the alarm **while it is armed** 
 
 ## Troubleshooting
 
-**The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: the plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge.
+**The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: they give the reason Somfy sent, if any. The plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge.
 
 **The logs say Somfy is limiting requests (HTTP 429).** Somfy blocks logins for a while after too many of them, e.g. when Homebridge restarted many times in a row. The plugin waits and connects again on its own: avoid restarting Homebridge meanwhile.
 
@@ -159,6 +162,10 @@ npm test         # run the tests against a local fake Somfy server, no Somfy acc
 npm run build    # compile to dist/
 npm run watch    # run a local Homebridge with the plugin, using the config in ~/.homebridge
 ```
+
+### Releasing
+
+Bump the version in `package.json`, merge, then publish a GitHub release tagged `v<version>` (e.g. `v2.1.0`). The [Publish workflow](.github/workflows/publish.yml) checks that the tag matches the version, runs the lint, tests and build, and publishes to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers/): no npm token is stored in GitHub, and npm shows where the package was built (provenance). A release marked as a pre-release is published under the `next` tag.
 
 ## Disclaimer
 
