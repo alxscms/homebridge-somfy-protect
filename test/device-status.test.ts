@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import {afterEach, beforeEach, describe, it} from "node:test";
+import {createHarness, Harness, hap, service, sleep, waitFor} from "./helpers/harness";
+
+const {StatusFault, StatusLowBattery, BatteryLevel, SecuritySystemCurrentState: Current} = hap.Characteristic;
+
+describe("device status", () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+
+  afterEach(async () => {
+    await h.dispose();
+  });
+
+  const deviceRequests = () => h.somfy.requestsTo("GET", /^\/v3\/site\/site-1\/device$/);
+  const device = (label: string) => h.somfy.devices.find((d) => d.label === label)!;
+  const setStatus = (label: string, status: Record<string, unknown>) => {
+    device(label).status = {...(device(label).status as object), ...status};
+  };
+
+  async function createAlarm(config: Record<string, unknown> = {}) {
+    const accessory = h.createAccessory(config);
+    await waitFor(() => deviceRequests().length >= 1, "devices checked");
+    return {
+      fault: service(accessory, hap.Service.SecuritySystem).getCharacteristic(StatusFault),
+      battery: service(accessory, hap.Service.Battery),
+    };
+  }
+
+  it("shows no fault and a normal battery when every device is fine, with the lowest battery level", async () => {
+    const {fault, battery} = await createAlarm();
+
+    await waitFor(() => battery.getCharacteristic(BatteryLevel).value === 90, "lowest battery level");
+    assert.equal(fault.value, StatusFault.NO_FAULT);
+    assert.equal(battery.getCharacteristic(StatusLowBattery).value, StatusLowBattery.BATTERY_LEVEL_NORMAL);
+  });
+
+  it("shows a low battery and names the device in the logs", async () => {
+    setStatus("Front door", {battery_level: 15});
+    const {battery} = await createAlarm();
+
+    await waitFor(() => battery.getCharacteristic(StatusLowBattery).value === StatusLowBattery.BATTERY_LEVEL_LOW, "low battery");
+    assert.equal(battery.getCharacteristic(BatteryLevel).value, 15);
+    assert.ok(h.logs.some((l) => l.level === "warn" && l.message === "Low battery: Front door"));
+  });
+
+  it("shows a fault while a device does not answer the box, and clears it when it is back", async () => {
+    setStatus("Front door", {device_lost: true});
+    const {fault} = await createAlarm();
+    await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault");
+    assert.ok(h.logs.some((l) => l.level === "warn" && l.message === "Not reachable: Front door"));
+
+    setStatus("Front door", {device_lost: false});
+
+    await waitFor(() => fault.value === StatusFault.NO_FAULT, "fault cleared");
+  });
+
+  it("shows a fault while the box is offline", async () => {
+    setStatus("Link", {last_offline_at: "2026-11-27T10:00:00.000000Z"});
+    const {fault} = await createAlarm();
+
+    await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault");
+    assert.ok(h.logs.some((l) => l.message === "Not reachable: Link"));
+  });
+
+  it("logs a low battery once, not at every check", async () => {
+    setStatus("Front door", {battery_level: 15});
+    await createAlarm();
+
+    await waitFor(() => deviceRequests().length >= 3, "several checks");
+    assert.equal(h.logs.filter((l) => /Low battery/.test(l.message)).length, 1);
+  });
+
+  it("does not affect the alarm when the devices can't be read", async () => {
+    h.somfy.failDevices = true;
+    h.somfy.site.security_level = "armed";
+    const accessory = h.createAccessory();
+    const current = service(accessory, hap.Service.SecuritySystem).getCharacteristic(Current);
+
+    await waitFor(() => current.value === Current.AWAY_ARM, "alarm state");
+    await waitFor(() => deviceRequests().length >= 1, "devices checked");
+    assert.equal(service(accessory, hap.Service.SecuritySystem).getCharacteristic(StatusFault).value, StatusFault.NO_FAULT);
+    assert.ok(!h.logs.some((l) => l.level === "error"));
+  });
+
+  it("can be turned off with deviceStatus: false", async () => {
+    const accessory = h.createAccessory({deviceStatus: false});
+    await waitFor(() => h.somfy.requestsTo("GET", /^\/v3\/site\/site-1$/).length >= 1, "polling");
+    await sleep(150);
+
+    assert.equal(deviceRequests().length, 0);
+    assert.equal(accessory.getServices().filter((s) => s.UUID === hap.Service.Battery.UUID).length, 0);
+    assert.ok(!service(accessory, hap.Service.SecuritySystem).testCharacteristic(StatusFault));
+  });
+
+  it("removes the battery and the fault from the cached accessory when turned off", () => {
+    const cached = h.cachedAccessory("Somfy Protect");
+    h.startPlatform({}, [cached]);
+    const services = () => (cached as unknown as hap.Accessory).services;
+    assert.equal(services().filter((s) => s.UUID === hap.Service.Battery.UUID).length, 1);
+
+    h.startPlatform({deviceStatus: false}, [cached]);
+
+    assert.equal(services().filter((s) => s.UUID === hap.Service.Battery.UUID).length, 0);
+    const securitySystem = services().find((s) => s.UUID === hap.Service.SecuritySystem.UUID)!;
+    assert.ok(!securitySystem.testCharacteristic(StatusFault));
+  });
+});

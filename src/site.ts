@@ -37,6 +37,11 @@ export class SomfySite {
     private readonly configuredSiteId: string | undefined,
   ) {}
 
+  /** The ID of the site in use, once found. */
+  get id(): string | null {
+    return this.siteId;
+  }
+
   get currentLevel(): SecurityLevel | null {
     return this.current;
   }

@@ -62,8 +62,8 @@ function platformServiceHost(accessory: PlatformAccessory): ServiceHost {
       const existing = subtype === undefined ? accessory.getService(type) : accessory.getServiceById(type, subtype);
       return existing ?? accessory.addService(type, name, subtype as string);
     },
-    removeService(type: WithUUID<typeof Service>, subtype: string): void {
-      const existing = accessory.getServiceById(type, subtype);
+    removeService(type: WithUUID<typeof Service>, subtype?: string): void {
+      const existing = subtype === undefined ? accessory.getService(type) : accessory.getServiceById(type, subtype);
       if (existing) {
         accessory.removeService(existing);
       }
