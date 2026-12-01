@@ -26,6 +26,7 @@
 - **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification.
 - **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
 - **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
+- **Gentle on Somfy**: keeps its login across Homebridge restarts, and waits when Somfy limits requests instead of insisting.
 - **Lightweight**: no dependencies, Homebridge 1.6+ and 2.x.
 
 ## Requirements
@@ -123,11 +124,17 @@ To avoid false alarms, the switch only triggers the alarm **while it is armed** 
 
 **The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: the plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge.
 
+**The logs say Somfy is limiting requests (HTTP 429).** Somfy blocks logins for a while after too many of them, e.g. when Homebridge restarted many times in a row. The plugin waits and connects again on its own: avoid restarting Homebridge meanwhile.
+
 **The wrong home is used.** Your Somfy account has several sites: copy the right site ID from the Homebridge logs into the `siteId` option.
 
 **Changes made outside HomeKit take up to 10 seconds to show up.** Realtime events are off or not supported: check that Homebridge runs on Node.js 22 or newer, and that `realtimeEvents` is not set to `false`.
 
 **Reporting a bug.** Set `loggingAmount` to `2`, reproduce the problem, and [open an issue](https://github.com/alxscms/homebridge-somfy-protect/issues) with the logs. Remove your email address and site ID from them first.
+
+## Somfy login
+
+The plugin logs in to Somfy with your username and password, then keeps the token Somfy gives it in `somfy-protect-token.json`, in the Homebridge storage directory. That way, restarting Homebridge does not log in to Somfy again. The file is readable by its owner only, and never contains your password. Delete it to force a new login.
 
 ## Development
 

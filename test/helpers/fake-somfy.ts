@@ -31,6 +31,12 @@ export class FakeSomfy {
   rejectRefresh = false;
   failSecurity = false;
   failPanic = false;
+  /** Number of upcoming token requests refused with a 429, to simulate Somfy limiting logins. */
+  tokenRateLimits = 0;
+  /** Number of upcoming site requests refused with a 429. */
+  siteRateLimits = 0;
+  /** Retry-After header sent with the 429 answers, in seconds. */
+  retryAfterSeconds: number | undefined = undefined;
   /** Number of upcoming site list requests that fail with a 503, to simulate Somfy being down. */
   siteListFailures = 0;
   /** Delay before answering site requests, to simulate a slow Somfy API. */
@@ -178,6 +184,11 @@ export class FakeSomfy {
       return this.send(res, 200, {items: this.sites});
     }
 
+    if (this.siteRateLimits > 0 && method === "GET") {
+      this.siteRateLimits--;
+      return this.sendRateLimit(res);
+    }
+
     const match = path.match(/^\/v3\/site\/([^/]+)(\/.*)?$/);
     const site = match && this.sites.find((s) => s.site_id === match[1]);
     if (!match || !site) {
@@ -210,6 +221,10 @@ export class FakeSomfy {
   }
 
   private handleToken(res: ServerResponse, body: Record<string, unknown>): void {
+    if (this.tokenRateLimits > 0) {
+      this.tokenRateLimits--;
+      return this.sendRateLimit(res);
+    }
     if (body.grant_type === "password") {
       if (body.username !== this.username || body.password !== this.password) {
         return this.send(res, 400, {error: "invalid_grant"});
@@ -232,6 +247,15 @@ export class FakeSomfy {
       expires_in: this.tokenLifetimeSeconds,
       token_type: "bearer",
     });
+  }
+
+  private sendRateLimit(res: ServerResponse): void {
+    const headers: Record<string, string> = {"Content-Type": "application/json"};
+    if (this.retryAfterSeconds !== undefined) {
+      headers["Retry-After"] = String(this.retryAfterSeconds);
+    }
+    res.writeHead(429, headers);
+    res.end(JSON.stringify({message: "too many requests"}));
   }
 
   private send(res: ServerResponse, status: number, payload: unknown): void {

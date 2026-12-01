@@ -1,5 +1,6 @@
 import type {PluginLog} from "../log";
-import {endpoints} from "../settings";
+import {endpoints, timings} from "../settings";
+import type {Token, TokenStore} from "./token-store";
 import {isSite, isTokenResponse, PanicType, SecurityLevel, Site, TokenResponse} from "./types";
 
 // Public OAuth client of the official Somfy Protect app.
@@ -16,6 +17,15 @@ export class SomfyApiError extends Error {
   }
 }
 
+/** Somfy refuses requests for a while (HTTP 429), usually after too many logins. */
+export class SomfyRateLimitError extends SomfyApiError {
+  /** How long to wait before sending anything to Somfy again. */
+  constructor(message: string, readonly retryAfterMs: number) {
+    super(message, 429);
+    this.name = "SomfyRateLimitError";
+  }
+}
+
 /** The credentials were rejected: retrying won't help until the config is fixed. */
 export class SomfyAuthError extends SomfyApiError {
   constructor(message: string, status?: number) {
@@ -29,12 +39,6 @@ interface Credentials {
   password: string;
 }
 
-interface Token {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-}
-
 /*
  * Minimal client for the Somfy (Myfox) API, built on Node's fetch.
  * Every method throws a SomfyApiError when the request fails.
@@ -43,13 +47,22 @@ export class SomfyClient {
 
   private readonly apiUrl = endpoints.api;
   private readonly tokenUrl = endpoints.token;
-  private token: Token | null = null;
+  private token: Token | null;
   private pendingToken: Promise<Token> | null = null;
+  /** Set when Somfy limits requests: nothing is sent to Somfy before this time. */
+  private rateLimitedUntil = 0;
 
   constructor(
     private readonly credentials: Credentials,
     private readonly log: PluginLog,
-  ) {}
+    private readonly tokenStore?: TokenStore,
+  ) {
+    // the token of the previous run, so that a restart does not log in to Somfy again
+    this.token = tokenStore?.load() ?? null;
+    if (this.token) {
+      this.log.verbose("Using the token saved by the previous run");
+    }
+  }
 
   async getSites(): Promise<Site[]> {
     const body = await this.request("GET", "/site");
@@ -85,7 +98,7 @@ export class SomfyClient {
   /** Forgets the access token Somfy rejected, so that the next call refreshes it. */
   invalidateAccessToken(): void {
     if (this.token) {
-      this.token = {...this.token, expiresAt: 0};
+      this.setToken({...this.token, expiresAt: 0});
     }
   }
 
@@ -116,6 +129,9 @@ export class SomfyClient {
         this.log.verbose("Refreshing token");
         return await this.requestToken({grant_type: "refresh_token", refresh_token: this.token.refreshToken});
       } catch (error) {
+        if (error instanceof SomfyRateLimitError) {
+          throw error; // a login would be refused too
+        }
         this.log.warn(`Could not refresh token (${errorMessage(error)}), requesting a new one`);
       }
     }
@@ -127,8 +143,8 @@ export class SomfyClient {
         password: this.credentials.password,
       });
     } catch (error) {
-      this.token = null;
-      if (error instanceof SomfyApiError && error.status !== undefined && error.status >= 400 && error.status < 500) {
+      this.setToken(null);
+      if (error instanceof SomfyApiError && isRejectedLogin(error.status)) {
         throw new SomfyAuthError(
           `Somfy rejected the login (${errorMessage(error)}): check the username and password in the plugin config`, error.status);
       }
@@ -141,8 +157,13 @@ export class SomfyClient {
     if (!isTokenResponse(response)) {
       throw new SomfyApiError("Unexpected response from Somfy: invalid token");
     }
-    this.token = toToken(response);
-    return this.token;
+    return this.setToken(toToken(response));
+  }
+
+  private setToken<T extends Token | null>(token: T): T {
+    this.token = token;
+    this.tokenStore?.save(token);
+    return token;
   }
 
   private async send(url: string, method: string, body: unknown, accessToken?: string): Promise<unknown> {
@@ -152,6 +173,11 @@ export class SomfyClient {
     }
     if (accessToken) {
       headers["Authorization"] = `Bearer ${accessToken}`;
+    }
+
+    const waitMs = this.rateLimitedUntil - Date.now();
+    if (waitMs > 0) {
+      throw new SomfyRateLimitError(`${method} ${url} not sent: Somfy is limiting requests`, waitMs);
     }
 
     const start = performance.now();
@@ -164,6 +190,11 @@ export class SomfyClient {
     this.log.verbose(`${method} ${url} : ${Math.round(performance.now() - start)} ms`);
 
     const text = await response.text();
+    if (response.status === 429) {
+      const wait = retryAfterMs(response.headers.get("retry-after")) ?? timings.rateLimitDelay;
+      this.rateLimitedUntil = Date.now() + wait;
+      throw new SomfyRateLimitError(`${method} ${url} failed: Somfy is limiting requests (status 429)`, wait);
+    }
     if (!response.ok) {
       throw new SomfyApiError(`${method} ${url} failed with status ${response.status}`, response.status);
     }
@@ -181,6 +212,24 @@ function toToken(response: TokenResponse): Token {
     refreshToken: response.refresh_token,
     expiresAt: Date.now() + response.expires_in * 1000,
   };
+}
+
+/** A 4xx answer to a login means wrong credentials, except a timeout or a rate limit. */
+function isRejectedLogin(status: number | undefined): boolean {
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/** The Retry-After header, in seconds or as a date. */
+function retryAfterMs(header: string | null): number | undefined {
+  if (!header) {
+    return undefined;
+  }
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1000);
+  }
+  const date = Date.parse(header);
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
 export function errorMessage(error: unknown): string {

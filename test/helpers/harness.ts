@@ -23,6 +23,8 @@ export interface PlatformStart {
 
 export interface Harness {
   somfy: FakeSomfy;
+  /** Homebridge's storage directory for this test. */
+  storagePath: string;
   logs: LogEntry[];
   /** Starts the platform and returns the alarm accessory it published. */
   createAccessory(config?: Record<string, unknown>): ServicesOwner;
@@ -71,6 +73,7 @@ export async function createHarness(): Promise<Harness> {
   timings.panicSwitchResetDelay = 50;
   timings.startRetryDelay = 20;
   timings.maxStartRetryDelay = 80;
+  timings.rateLimitDelay = 150;
   timings.eventsReconnectDelay = 20;
   timings.maxEventsReconnectDelay = 80;
   timings.eventsIdleTimeout = 60_000;
@@ -141,6 +144,7 @@ export async function createHarness(): Promise<Harness> {
 
   return {
     somfy,
+    storagePath: storage,
     logs,
     startPlatform,
     createAccessory(config = {}) {

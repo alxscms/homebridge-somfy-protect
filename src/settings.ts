@@ -20,6 +20,8 @@ export const timings = {
   /** First retry delay when the site can't be loaded at startup, doubled on each failure. */
   startRetryDelay: 10000,
   maxStartRetryDelay: 5 * 60 * 1000,
+  /** How long to wait when Somfy limits requests (HTTP 429) without saying for how long. */
+  rateLimitDelay: 5 * 60 * 1000,
   /** First reconnection delay of the realtime events connection, doubled on each failure. */
   eventsReconnectDelay: 5000,
   maxEventsReconnectDelay: 5 * 60 * 1000,

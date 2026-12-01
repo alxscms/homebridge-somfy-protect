@@ -1,3 +1,4 @@
+import {join} from "node:path";
 import type {API, Characteristic, CharacteristicValue, HAP, Logging, Service, WithUUID} from "homebridge";
 import {ConfigResult, PanicSwitchConfig, PluginConfig} from "./config";
 import {LoggingAmount, PluginLog} from "./log";
@@ -5,6 +6,7 @@ import {PLUGIN_ALIAS, timings} from "./settings";
 import {SomfySite} from "./site";
 import {SomfyClient} from "./somfy/client";
 import {SomfyEvents} from "./somfy/events";
+import {FileTokenStore} from "./somfy/token-store";
 import type {SecurityLevel} from "./somfy/types";
 
 /** Where the alarm's HomeKit services live: a platform accessory, or a legacy accessory plugin. */
@@ -24,6 +26,8 @@ export function alarmUuid(hap: HAP, name: string): string {
 }
 
 const PANIC_SUBTYPE = "panic";
+/** In the Homebridge storage directory: delete it to force a new login. */
+const TOKEN_FILE = "somfy-protect-token.json";
 
 function replaceInvalidValue(characteristic: Characteristic, validValues: number[], fallback: number): void {
   if (!validValues.includes(characteristic.value as number)) {
@@ -53,7 +57,8 @@ export class SomfyProtectAlarm {
 
     const {config} = result;
     this.log = new PluginLog(logging, config.loggingAmount);
-    const client = new SomfyClient({username: config.username, password: config.password}, this.log);
+    const tokenStore = new FileTokenStore(join(api.user.storagePath(), TOKEN_FILE), config.username, this.log);
+    const client = new SomfyClient({username: config.username, password: config.password}, this.log, tokenStore);
     this.site = new SomfySite(client, this.log, config.siteId);
 
     this.setUpInformation(host, config.name);
