@@ -44,7 +44,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Set `"loggingAmount": 2`, restart Homebridge, reproduce the problem and paste the logs. **Remove your email address and site ID.**
+      description: 'Set `"loggingAmount": 2`, restart Homebridge, reproduce the problem and paste the logs. **Remove your email address and site ID.**'
       render: text
     validations:
       required: true
