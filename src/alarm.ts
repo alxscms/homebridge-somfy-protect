@@ -62,11 +62,11 @@ export class SomfyProtectAlarm {
     const client = new SomfyClient({username: config.username, password: config.password}, this.log, tokenStore);
     this.site = new SomfySite(client, this.log, config.siteId);
 
-    this.setUpInformation(host, config.name);
+    const information = this.setUpInformation(host, config.name);
     const securitySystem = this.setUpSecuritySystem(host, config.name);
     this.setUpPanicSwitch(host, config);
 
-    const devices = this.setUpDeviceStatus(host, securitySystem, config, client, this.site);
+    const devices = this.setUpDeviceStatus(host, securitySystem, information, config, client, this.site);
 
     this.site.onChange(() => {
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemCurrentState, this.currentState());
@@ -89,8 +89,8 @@ export class SomfyProtectAlarm {
     this.log.info("Security system finished initializing!");
   }
 
-  private setUpInformation(host: ServiceHost, name: string): void {
-    host.service(this.hap.Service.AccessoryInformation, name)
+  private setUpInformation(host: ServiceHost, name: string): Service {
+    return host.service(this.hap.Service.AccessoryInformation, name)
       .setCharacteristic(this.hap.Characteristic.Manufacturer, "Somfy")
       .setCharacteristic(this.hap.Characteristic.Model, name);
   }
@@ -139,7 +139,8 @@ export class SomfyProtectAlarm {
    * Low battery (a Battery service) and fault (on the security system), from the health of the Somfy
    * devices. They are only shown on the alarm: the devices themselves are not published.
    */
-  private setUpDeviceStatus(host: ServiceHost, securitySystem: Service, config: PluginConfig, client: SomfyClient,
+  private setUpDeviceStatus(host: ServiceHost, securitySystem: Service, information: Service, config: PluginConfig,
+    client: SomfyClient,
     site: SomfySite): {startOnce(): void; checkSoon(): void; stop(): void} | undefined {
     const {StatusFault, StatusLowBattery, BatteryLevel, ChargingState} = this.hap.Characteristic;
     if (!config.deviceStatus) {
@@ -174,6 +175,7 @@ export class SomfyProtectAlarm {
         battery.updateCharacteristic(BatteryLevel, summary.lowestBattery);
       }
       showBoxPower(summary.boxOnMains);
+      this.showBoxInformation(information, summary.box);
     };
     devices.onChange(show);
 
@@ -188,6 +190,17 @@ export class SomfyProtectAlarm {
       },
       stop: () => devices.stop(),
     };
+  }
+
+  /** The model and firmware version of the box, in the accessory details of the Home app. */
+  private showBoxInformation(information: Service, box: DevicesSummary["box"]): void {
+    if (box?.model) {
+      information.updateCharacteristic(this.hap.Characteristic.Model, box.model);
+    }
+    // HomeKit only accepts versions made of numbers, like 2.14.0
+    if (box?.firmware && /^\d+(\.\d+){0,2}$/.test(box.firmware)) {
+      information.updateCharacteristic(this.hap.Characteristic.FirmwareRevision, box.firmware);
+    }
   }
 
   private setUpPanicSwitch(host: ServiceHost, config: PluginConfig): void {

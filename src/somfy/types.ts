@@ -50,6 +50,12 @@ export interface DeviceHealth {
   problems: string[];
   /** For the box: true on mains power, false on its backup battery; null when not reported. */
   onMains: boolean | null;
+  /** The box itself (the device the others talk to). */
+  isBox: boolean;
+  /** Model name from Somfy, e.g. "Link" or "IntelliTag". */
+  model: string | null;
+  /** Firmware version, e.g. "2.14.0". */
+  firmware: string | null;
 }
 
 /** Somfy's diagnosis codes, in words. Unknown codes are shown as they are. */
@@ -65,7 +71,8 @@ const PROBLEMS: Record<string, string> = {
 export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
   const device = value as {
     label?: unknown;
-    device_definition?: {type?: unknown};
+    device_definition?: {type?: unknown; label?: unknown};
+    version?: unknown;
     status?: Record<string, unknown>;
     diagnosis?: {problems?: unknown};
   } | null;
@@ -88,7 +95,9 @@ export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
     }
   }
   const onMains = status.power_mode === "current" ? true : status.power_mode === "battery" ? false : null;
-  return {label, batteryLevel, problems, onMains};
+  const model = typeof device.device_definition?.label === "string" ? device.device_definition.label : null;
+  const firmware = typeof device.version === "string" ? device.version : null;
+  return {label, batteryLevel, problems, onMains, isBox: type === "box", model, firmware};
 }
 
 function isOffline(status: Record<string, unknown>): boolean {

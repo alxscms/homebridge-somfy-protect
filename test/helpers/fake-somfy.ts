@@ -29,7 +29,7 @@ export class FakeSomfy {
   sites: FakeSite[] = [{site_id: "site-1", name: "Home", security_level: "disarmed"}];
   /** Devices of site-1, as GET /v3/site/site-1/device returns them. */
   devices: Array<Record<string, unknown>> = [
-    {label: "Link", device_definition: {type: "box"}, status: {
+    {label: "Link", version: "2.14.0", device_definition: {type: "box", label: "Link"}, status: {
       battery_level: null, power_mode: "current",
       last_online_at: "2026-11-26T18:01:32.000000Z", last_offline_at: "2026-11-26T18:00:02.000000Z",
     }},

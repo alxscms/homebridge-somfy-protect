@@ -13,6 +13,8 @@ export interface DevicesSummary {
   faults: string[];
   /** The box is on mains power (true) or on its backup battery (false); null when not reported. */
   boxOnMains: boolean | null;
+  /** Model and firmware version of the box, when Somfy reports them. */
+  box: {model: string | null; firmware: string | null} | null;
 }
 
 /*
@@ -119,12 +121,18 @@ export function summarize(devices: DeviceHealth[]): DevicesSummary {
     lowBattery: devices.filter((d) => d.batteryLevel !== null && d.batteryLevel <= LOW_BATTERY_LEVEL).map((d) => d.label),
     faults: devices.flatMap((d) => d.problems.map((problem) => `${d.label}: ${problem}`)),
     boxOnMains: devices.find((d) => d.onMains !== null)?.onMains ?? null,
+    box: boxInfo(devices.find((d) => d.isBox)),
   };
+}
+
+function boxInfo(box: DeviceHealth | undefined): DevicesSummary["box"] {
+  return box ? {model: box.model, firmware: box.firmware} : null;
 }
 
 function sameSummary(a: DevicesSummary, b: DevicesSummary): boolean {
   return a.lowestBattery === b.lowestBattery
     && a.lowBattery.join("\n") === b.lowBattery.join("\n")
     && a.faults.join("\n") === b.faults.join("\n")
-    && a.boxOnMains === b.boxOnMains;
+    && a.boxOnMains === b.boxOnMains
+    && a.box?.model === b.box?.model && a.box?.firmware === b.box?.firmware;
 }
