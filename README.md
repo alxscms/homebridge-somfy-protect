@@ -104,7 +104,7 @@ The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stay
 
 ## Device status
 
-Every 5 minutes, the plugin checks the Somfy devices (detectors, sirens, keypads, the box) and shows on the alarm, in the Home app:
+The plugin checks the Somfy devices (detectors, sirens, keypads, the box) as soon as Somfy reports a change through its realtime events, and every 5 minutes. It shows on the alarm, in the Home app:
 
 - a **low battery** when a device's battery is at 20% or less, with the lowest battery level of your devices
 - a **fault** while a device does not answer the box anymore, or while the box is offline

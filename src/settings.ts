@@ -17,6 +17,8 @@ export const timings = {
   pollInterval: 10000,
   /** Device health (batteries, unreachable devices) changes slowly: checked less often than the alarm. */
   devicePollInterval: 5 * 60 * 1000,
+  /** Wait after a device event before checking the devices, so that a burst of events makes one check. */
+  deviceEventDelay: 2000,
   resumePollingDelay: 1000,
   panicSwitchResetDelay: 1000,
   /** First retry delay when the site can't be loaded at startup, doubled on each failure. */

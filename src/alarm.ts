@@ -6,7 +6,7 @@ import {PLUGIN_ALIAS, timings} from "./settings";
 import {SomfySite} from "./site";
 import {SomfyClient} from "./somfy/client";
 import {DevicesSummary, SomfyDevices} from "./devices";
-import {SomfyEvents} from "./somfy/events";
+import {SomfyEvent, SomfyEvents} from "./somfy/events";
 import {FileTokenStore} from "./somfy/token-store";
 import type {SecurityLevel} from "./somfy/types";
 
@@ -74,7 +74,12 @@ export class SomfyProtectAlarm {
       devices?.startOnce();
     });
     void this.site.start();
-    const events = this.startRealtimeEvents(config.realtimeEvents, client, this.site);
+    const events = this.startRealtimeEvents(config.realtimeEvents, client, (event) => {
+      this.site?.handleEvent(event);
+      if (event.kind === "deviceChange" && event.siteId === this.site?.id) {
+        devices?.checkSoon();
+      }
+    });
     api.on("shutdown", () => {
       events?.stop();
       devices?.stop();
@@ -135,7 +140,7 @@ export class SomfyProtectAlarm {
    * devices. They are only shown on the alarm: the devices themselves are not published.
    */
   private setUpDeviceStatus(host: ServiceHost, securitySystem: Service, config: PluginConfig, client: SomfyClient,
-    site: SomfySite): {startOnce(): void; stop(): void} | undefined {
+    site: SomfySite): {startOnce(): void; checkSoon(): void; stop(): void} | undefined {
     const {StatusFault, StatusLowBattery, BatteryLevel, ChargingState} = this.hap.Characteristic;
     if (!config.deviceStatus) {
       host.removeService(this.hap.Service.Battery);
@@ -163,6 +168,7 @@ export class SomfyProtectAlarm {
 
     let started = false;
     return {
+      checkSoon: () => devices.checkSoon(),
       startOnce: () => {
         if (!started) {
           started = true;
@@ -207,7 +213,8 @@ export class SomfyProtectAlarm {
       });
   }
 
-  private startRealtimeEvents(enabled: boolean, client: SomfyClient, site: SomfySite): SomfyEvents | undefined {
+  private startRealtimeEvents(enabled: boolean, client: SomfyClient, onEvent: (event: SomfyEvent) => void)
+    : SomfyEvents | undefined {
     if (!enabled) {
       return undefined;
     }
@@ -215,7 +222,7 @@ export class SomfyProtectAlarm {
       this.log.always("Realtime events (instant updates, triggered alarm) need Node.js 22 or newer: using polling only");
       return undefined;
     }
-    const events = new SomfyEvents(client, this.log, (event) => site.handleEvent(event));
+    const events = new SomfyEvents(client, this.log, onEvent);
     events.start();
     return events;
   }

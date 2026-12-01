@@ -70,6 +70,7 @@ export async function createHarness(): Promise<Harness> {
   endpoints.events = somfy.eventsUrl;
   timings.pollInterval = 50;
   timings.devicePollInterval = 100;
+  timings.deviceEventDelay = 20;
   timings.resumePollingDelay = 20;
   timings.panicSwitchResetDelay = 50;
   timings.startRetryDelay = 20;
