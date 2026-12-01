@@ -1,7 +1,8 @@
 name: Publish
 
-# Publishes to npm when a GitHub release is published, with npm trusted publishing:
+# Stages the package on npm when a GitHub release is published, with npm trusted publishing:
 # no npm token is stored in GitHub, and npm shows where the package was built (provenance).
+# The version goes live once a maintainer approves it on npmjs.com (Staged Packages tab), with 2FA.
 on:
   release:
     types: [published]
@@ -28,7 +29,11 @@ jobs:
             echo "The release tag $GITHUB_REF_NAME does not match the package version $version"
             exit 1
           fi
+      - name: Use an npm version with staged publishing
+        run: npm install -g npm@11.21.3
       - run: npm ci
-      # prepublishOnly runs the lint, the tests and the build
-      - name: Publish (prereleases under the "next" tag)
-        run: npm publish ${{ github.event.release.prerelease && '--tag next' || '' }}
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Stage on npm (prereleases under the "next" tag)
+        run: npm stage publish --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}

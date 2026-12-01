@@ -183,7 +183,7 @@ npm run watch    # run a local Homebridge with the plugin, using the config in ~
 
 ### Releasing
 
-Bump the version in `package.json`, merge, then publish a GitHub release tagged `v<version>` (e.g. `v2.1.0`). The [Publish workflow](.github/workflows/publish.yml) checks that the tag matches the version, runs the lint, tests and build, and publishes to npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers/): no npm token is stored in GitHub, and npm shows where the package was built (provenance). A release marked as a pre-release is published under the `next` tag.
+Bump the version in `package.json`, merge, then publish a GitHub release tagged `v<version>` (e.g. `v2.1.0`). The [Publish workflow](.github/workflows/publish.yml) checks that the tag matches the version, runs the lint, tests and build, and stages the package on npm with [trusted publishing](https://docs.npmjs.com/trusted-publishers/): no npm token is stored in GitHub, and npm shows where the package was built (provenance). The version goes live once a maintainer approves it, with 2FA, in the **Staged Packages** tab on npmjs.com ([staged publishing](https://docs.npmjs.com/staged-publishing/)). A release marked as a pre-release is staged under the `next` tag.
 
 ## Disclaimer
 
