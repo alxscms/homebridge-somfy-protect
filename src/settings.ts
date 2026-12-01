@@ -15,7 +15,7 @@ export const endpoints = {
 
 export const timings = {
   pollInterval: 10000,
-  /** Device health (batteries, unreachable devices) changes slowly: checked less often than the alarm. */
+  /** Device health (batteries, faults) changes slowly: checked less often than the alarm. */
   devicePollInterval: 5 * 60 * 1000,
   /** Wait after a device event before checking the devices, so that a burst of events makes one check. */
   deviceEventDelay: 2000,

@@ -46,16 +46,27 @@ export interface DeviceHealth {
   label: string;
   /** Battery level in percent, or null for devices on mains power (box, camera). */
   batteryLevel: number | null;
-  /** The device does not answer the box anymore, or the box is offline. */
-  unreachable: boolean;
+  /** What is wrong with the device, e.g. "not reachable" or "power cut"; empty when it is fine. */
+  problems: string[];
 }
+
+/** Somfy's diagnosis codes, in words. Unknown codes are shown as they are. */
+const PROBLEMS: Record<string, string> = {
+  AC_failure: "power cut",
+};
 
 /*
  * Reads a device from GET /site/{id}/device. "device_lost" is set when a device stops answering the
- * box; the box itself reports when it last went online and offline.
+ * box; the box itself reports when it last went online and offline; "diagnosis" lists the problems
+ * Somfy detected, e.g. a power cut on the box.
  */
 export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
-  const device = value as {label?: unknown; device_definition?: {type?: unknown}; status?: Record<string, unknown>} | null;
+  const device = value as {
+    label?: unknown;
+    device_definition?: {type?: unknown};
+    status?: Record<string, unknown>;
+    diagnosis?: {problems?: unknown};
+  } | null;
   if (typeof device !== "object" || device === null || typeof device.status !== "object" || device.status === null) {
     return undefined;
   }
@@ -63,7 +74,18 @@ export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
   const type = typeof device.device_definition?.type === "string" ? device.device_definition.type : "device";
   const label = typeof device.label === "string" && device.label.trim() !== "" ? device.label : type;
   const batteryLevel = typeof status.battery_level === "number" ? status.battery_level : null;
-  return {label, batteryLevel, unreachable: status.device_lost === true || isOffline(status)};
+  const problems: string[] = [];
+  if (status.device_lost === true || isOffline(status)) {
+    problems.push("not reachable");
+  }
+  // Somfy's own diagnosis, e.g. "AC_failure" when the box runs on its backup battery
+  const diagnosed = Array.isArray(device.diagnosis?.problems) ? device.diagnosis.problems : [];
+  for (const problem of diagnosed) {
+    if (typeof problem === "string") {
+      problems.push(PROBLEMS[problem] ?? problem);
+    }
+  }
+  return {label, batteryLevel, problems};
 }
 
 function isOffline(status: Record<string, unknown>): boolean {

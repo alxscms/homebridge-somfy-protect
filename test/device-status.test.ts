@@ -52,7 +52,7 @@ describe("device status", () => {
     setStatus("Front door", {device_lost: true});
     const {fault} = await createAlarm();
     await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault");
-    assert.ok(h.logs.some((l) => l.level === "warn" && l.message === "Not reachable: Front door"));
+    assert.ok(h.logs.some((l) => l.level === "warn" && l.message === "Fault: Front door: not reachable"));
 
     setStatus("Front door", {device_lost: false});
 
@@ -64,7 +64,26 @@ describe("device status", () => {
     const {fault} = await createAlarm();
 
     await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault");
-    assert.ok(h.logs.some((l) => l.message === "Not reachable: Link"));
+    assert.ok(h.logs.some((l) => l.message === "Fault: Link: not reachable"));
+  });
+
+  it("shows a fault for a problem in Somfy's diagnosis, e.g. a power cut on the box, and logs when it is fixed", async () => {
+    device("Link").diagnosis = {is_everything_ok: false, problems: ["AC_failure"]};
+    const {fault} = await createAlarm();
+    await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault");
+    assert.ok(h.logs.some((l) => l.level === "warn" && l.message === "Fault: Link: power cut"));
+
+    device("Link").diagnosis = {is_everything_ok: true, problems: []};
+
+    await waitFor(() => fault.value === StatusFault.NO_FAULT, "fault cleared");
+    assert.ok(h.logs.some((l) => l.message === "Fault cleared: Link: power cut"));
+  });
+
+  it("shows unknown diagnosis codes as they are", async () => {
+    device("Siren").diagnosis = {is_everything_ok: false, problems: ["something_new"]};
+    await createAlarm();
+
+    await waitFor(() => h.logs.some((l) => l.message === "Fault: Siren: something_new"), "fault logged");
   });
 
   it("logs a low battery once, not at every check", async () => {
