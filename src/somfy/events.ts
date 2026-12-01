@@ -6,7 +6,9 @@ import {isSecurityLevel, SecurityLevel} from "./types";
 export type SomfyEvent =
   | {kind: "securityLevel"; siteId: string; level: SecurityLevel}
   | {kind: "alarmStart"; siteId: string; cause: "trespass" | "panic"; endsAt: number | null}
-  | {kind: "alarmEnd"; siteId: string};
+  | {kind: "alarmEnd"; siteId: string}
+  /** The status of a device changed (battery, lost, offline...): it carries no alarm state. */
+  | {kind: "deviceChange"; siteId: string};
 
 /** After this many failed connections in a row, tell the user (polling keeps working meanwhile). */
 const FAILURES_BEFORE_WARNING = 3;
@@ -188,6 +190,9 @@ function toEvent(message: Record<string, unknown>): SomfyEvent | undefined {
       };
     case "alarm.end":
       return {kind: "alarmEnd", siteId};
+    case "device.status":
+    case "device.offline":
+      return {kind: "deviceChange", siteId};
     default:
       return undefined;
   }

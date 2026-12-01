@@ -157,7 +157,7 @@ export class SomfySite {
 
   /** Applies a realtime event from Somfy. Events about other sites of the account are ignored. */
   handleEvent(event: SomfyEvent): void {
-    if (this.siteId === null || event.siteId !== this.siteId) {
+    if (this.siteId === null || event.siteId !== this.siteId || event.kind === "deviceChange") {
       return;
     }
     this.revision++;

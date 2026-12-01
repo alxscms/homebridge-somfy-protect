@@ -21,6 +21,8 @@ export class SomfyDevices {
 
   private summary: DevicesSummary | null = null;
   private timer: NodeJS.Timeout | null = null;
+  private soonTimer: NodeJS.Timeout | null = null;
+  private checking = false;
   private stopped = false;
   private readonly listeners: Array<(summary: DevicesSummary) => void> = [];
 
@@ -43,8 +45,23 @@ export class SomfyDevices {
     this.timer = setInterval(() => void this.check(), timings.devicePollInterval);
   }
 
+  /** Checks the devices shortly, e.g. after Somfy reported a device change in realtime. */
+  checkSoon(): void {
+    if (this.timer === null || this.soonTimer !== null || this.stopped) {
+      return; // not started yet, or a check is already planned
+    }
+    this.soonTimer = setTimeout(() => {
+      this.soonTimer = null;
+      void this.check();
+    }, timings.deviceEventDelay);
+  }
+
   stop(): void {
     this.stopped = true;
+    if (this.soonTimer !== null) {
+      clearTimeout(this.soonTimer);
+      this.soonTimer = null;
+    }
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
@@ -54,10 +71,11 @@ export class SomfyDevices {
   /** Checks the devices now, e.g. once the site is found. */
   async check(): Promise<void> {
     const siteId = this.site.id;
-    if (siteId === null || this.stopped) {
+    if (siteId === null || this.stopped || this.checking) {
       return;
     }
     let devices: DeviceHealth[];
+    this.checking = true;
     try {
       devices = await this.client.getDevices(siteId);
     } catch (error) {
@@ -65,6 +83,8 @@ export class SomfyDevices {
         this.log.verbose(`Could not check the Somfy devices: ${errorMessage(error)}`);
       }
       return;
+    } finally {
+      this.checking = false;
     }
     if (this.stopped) {
       return;

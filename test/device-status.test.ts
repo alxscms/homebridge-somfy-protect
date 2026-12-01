@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {afterEach, beforeEach, describe, it} from "node:test";
+import {timings} from "../src/settings";
 import {createHarness, Harness, hap, service, sleep, waitFor} from "./helpers/harness";
 
 const {StatusFault, StatusLowBattery, BatteryLevel, SecuritySystemCurrentState: Current} = hap.Characteristic;
@@ -84,6 +85,59 @@ describe("device status", () => {
     await waitFor(() => deviceRequests().length >= 1, "devices checked");
     assert.equal(service(accessory, hap.Service.SecuritySystem).getCharacteristic(StatusFault).value, StatusFault.NO_FAULT);
     assert.ok(!h.logs.some((l) => l.level === "error"));
+  });
+
+  describe("realtime device events", () => {
+    const deviceStatus = (deviceLost: boolean) =>
+      ({key: "device.status", type: "testing", site_id: "site-1", device_id: "tag-1", device_lost: deviceLost});
+
+    it("checks the devices right away when Somfy reports a device change, without waiting for the next check", async () => {
+      timings.devicePollInterval = 60_000;
+      const {fault} = await createAlarm();
+      await waitFor(() => h.somfy.openEventConnections === 1, "realtime connection");
+
+      setStatus("Front door", {device_lost: true});
+      h.somfy.emit(deviceStatus(true));
+
+      await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault shown after the event", 500);
+    });
+
+    it("also checks them when a device goes offline", async () => {
+      timings.devicePollInterval = 60_000;
+      const {fault} = await createAlarm();
+      await waitFor(() => h.somfy.openEventConnections === 1, "realtime connection");
+
+      setStatus("Link", {last_offline_at: "2026-11-27T10:00:00.000000Z"});
+      h.somfy.emit({key: "device.offline", type: "event", site_id: "site-1", device_id: "box-1"});
+
+      await waitFor(() => fault.value === StatusFault.GENERAL_FAULT, "fault shown after the event", 500);
+    });
+
+    it("makes one check for a burst of device events", async () => {
+      timings.devicePollInterval = 60_000;
+      await createAlarm();
+      await waitFor(() => h.somfy.openEventConnections === 1, "realtime connection");
+      const before = deviceRequests().length;
+
+      for (let i = 0; i < 5; i++) {
+        h.somfy.emit(deviceStatus(false));
+      }
+      await sleep(150);
+
+      assert.equal(deviceRequests().length, before + 1);
+    });
+
+    it("ignores device events about another site of the account", async () => {
+      timings.devicePollInterval = 60_000;
+      await createAlarm();
+      await waitFor(() => h.somfy.openEventConnections === 1, "realtime connection");
+      const before = deviceRequests().length;
+
+      h.somfy.emit({...deviceStatus(true), site_id: "site-2"});
+      await sleep(100);
+
+      assert.equal(deviceRequests().length, before);
+    });
   });
 
   it("can be turned off with deviceStatus: false", async () => {
