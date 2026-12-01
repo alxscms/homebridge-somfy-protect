@@ -107,7 +107,8 @@ The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stay
 The plugin checks the Somfy devices (detectors, sirens, keypads, the box) as soon as Somfy reports a change through its realtime events, and every 5 minutes. It shows on the alarm, in the Home app:
 
 - a **low battery** when a device's battery is at 20% or less, with the lowest battery level of your devices
-- a **fault** while a device does not answer the box anymore, or while the box is offline
+- a **fault** while a device does not answer the box anymore, while the box is offline, or when Somfy's own diagnosis reports a problem (e.g. a power cut on the box)
+- **charging: yes** while the box is on mains power, and **charging: no** while it runs on its backup battery during a power cut (Somfy detectors run on batteries, so this line only tells about the box)
 
 The Homebridge logs name the device. Set `"deviceStatus": false` to turn this off.
 

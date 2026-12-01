@@ -11,6 +11,8 @@ export interface DevicesSummary {
   lowBattery: string[];
   /** Devices with a problem, as "label: problem" (not reachable, power cut...). */
   faults: string[];
+  /** The box is on mains power (true) or on its backup battery (false); null when not reported. */
+  boxOnMains: boolean | null;
 }
 
 /*
@@ -116,11 +118,13 @@ export function summarize(devices: DeviceHealth[]): DevicesSummary {
     lowestBattery: levels.length > 0 ? Math.min(...levels) : null,
     lowBattery: devices.filter((d) => d.batteryLevel !== null && d.batteryLevel <= LOW_BATTERY_LEVEL).map((d) => d.label),
     faults: devices.flatMap((d) => d.problems.map((problem) => `${d.label}: ${problem}`)),
+    boxOnMains: devices.find((d) => d.onMains !== null)?.onMains ?? null,
   };
 }
 
 function sameSummary(a: DevicesSummary, b: DevicesSummary): boolean {
   return a.lowestBattery === b.lowestBattery
     && a.lowBattery.join("\n") === b.lowBattery.join("\n")
-    && a.faults.join("\n") === b.faults.join("\n");
+    && a.faults.join("\n") === b.faults.join("\n")
+    && a.boxOnMains === b.boxOnMains;
 }

@@ -48,6 +48,8 @@ export interface DeviceHealth {
   batteryLevel: number | null;
   /** What is wrong with the device, e.g. "not reachable" or "power cut"; empty when it is fine. */
   problems: string[];
+  /** For the box: true on mains power, false on its backup battery; null when not reported. */
+  onMains: boolean | null;
 }
 
 /** Somfy's diagnosis codes, in words. Unknown codes are shown as they are. */
@@ -85,7 +87,8 @@ export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
       problems.push(PROBLEMS[problem] ?? problem);
     }
   }
-  return {label, batteryLevel, problems};
+  const onMains = status.power_mode === "current" ? true : status.power_mode === "battery" ? false : null;
+  return {label, batteryLevel, problems, onMains};
 }
 
 function isOffline(status: Record<string, unknown>): boolean {
