@@ -53,7 +53,7 @@
         "type": "boolean",
         "default": true,
         "required": false,
-        "description": "Shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering, on the alarm in the Home app. The logs name the device."
+        "description": "Shows a low battery on the alarm in the Home app when a Somfy device needs new batteries, and whether the box is on mains power. A device or the box that stops answering is reported as a fault, which apps like Eve or Controller show (the Home app does not). The logs name the device."
       },
       "homeMode": {
         "title": "Home mode",

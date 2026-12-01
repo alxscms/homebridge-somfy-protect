@@ -24,11 +24,17 @@
 - **Arm and disarm from HomeKit**: away, night and off (and optionally home), from the Home app, Siri or automations.
 - **Instant updates**: arming or disarming from the Somfy app, a key fob or a keypad shows up in HomeKit right away.
 - **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification. The logs name the detector that triggered it.
-- **Device status**: the Home app shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering.
+- **Device status**: the Home app shows a low battery when a Somfy device needs new batteries, and whether the box is on mains power. The logs name the device that needs attention.
 - **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
 - **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
 - **Gentle on Somfy**: keeps its login across Homebridge restarts, and waits when Somfy limits requests instead of insisting.
 - **Lightweight**: no dependencies, Homebridge 1.6+ and 2.x.
+
+### What it does not do
+
+- It publishes the alarm only (with its battery, and the panic switch if turned on). Detectors, sirens, keypads and cameras are not published as separate HomeKit accessories: their status is summed up on the alarm, see [Device status](#device-status).
+- It does not report smoke or fire alarms.
+- It controls one home: with several homes on your Somfy account, pick one with `siteId`.
 
 ## Requirements
 
@@ -88,6 +94,14 @@ That's it: the alarm shows up in the Home app as a security system.
 
 Somfy has one partial mode, while HomeKit has two: Home and Night. Set `"homeMode": true` to offer Home too, e.g. for "Hey Siri, set the alarm to home" or for scenes that use it. Home and Night then both arm Somfy in partial mode, and the Home app shows the one you chose last. Partial mode set outside HomeKit (Somfy app, key fob, keypad) shows as Night until you choose Home.
 
+### How it behaves
+
+- **Commands from HomeKit** are sent to Somfy right away. When Somfy accepts them, the Home app shows the new mode. When Somfy refuses them or can't be reached, the Home app shows "No Response", goes back to the actual mode instead of staying on "Arming…", and the Homebridge logs give the reason.
+- **Changes made outside HomeKit** (Somfy app, key fob, keypad) show up instantly with [realtime events](#realtime-events), or within 10 seconds otherwise.
+- **When Homebridge restarts**, the alarm keeps the mode it had until Somfy answers, and no fake change is sent to HomeKit, so a restart does not trigger your automations.
+- **While Somfy can't be reached**, the alarm shows "No Response", and the plugin connects again on its own.
+- **Notifications**: the Home app notifies you when the alarm changes mode or is triggered, if the alarm's notifications are turned on in its settings in the Home app.
+
 ## Updating from 1.x
 
 Since 2.0, the plugin is configured in the `platforms` section of `config.json` instead of `accessories`. Your current config keeps working, and the logs ask you to move it. Moving it keeps the alarm in the Home app: same accessory, same room, same automations.
@@ -110,7 +124,7 @@ The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stay
 The plugin checks the Somfy devices (detectors, sirens, keypads, the box) as soon as Somfy reports a change through its realtime events, and every 5 minutes. It shows on the alarm, in the Home app:
 
 - a **low battery** when a device's battery is at 20% or less, with the lowest battery level of your devices
-- a **fault** while a device does not answer the box anymore, while the box is offline, or when Somfy's own diagnosis reports a problem (e.g. a power cut on the box)
+- a **fault** while a device does not answer the box anymore, while the box is offline, or when Somfy's own diagnosis reports a problem (e.g. a power cut on the box). The Home app does not show faults on a security system: apps like Eve or Controller do, and the Homebridge logs always report them
 - **charging: yes** while the box is on mains power, and **charging: no** while it runs on its backup battery during a power cut (Somfy detectors run on batteries, so this line only tells about the box)
 
 The Homebridge logs name the device. Set `"deviceStatus": false` to turn this off.
@@ -150,6 +164,10 @@ To avoid false alarms, the switch only triggers the alarm **while it is armed** 
 ## Somfy login
 
 The plugin logs in to Somfy with your username and password, then keeps the token Somfy gives it in `somfy-protect-token.json`, in the Homebridge storage directory. That way, restarting Homebridge does not log in to Somfy again. The file is readable by its owner only, and never contains your password. Delete it to force a new login.
+
+## Privacy
+
+The plugin only talks to Somfy, with the same API as the Somfy Protect app: no analytics, no tracking, no other server. The only file it writes is the Somfy token described above, in the Homebridge storage directory. Your password stays in your Homebridge config.
 
 ## Development
 
