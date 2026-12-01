@@ -4,23 +4,21 @@
   "singular": true,
   "schema": {
     "type": "object",
+    "required": ["name", "username", "password"],
     "properties": {
       "name": {
         "title": "Name",
         "type": "string",
-        "required": true,
         "default": "Somfy Protect"
       },
       "username": {
         "title": "Username",
         "type": "string",
-        "required": true,
         "description": "Your Somfy account username"
       },
       "password": {
         "title": "Password",
         "type": "string",
-        "required": true,
         "description": "Your Somfy account password"
       },
       "loggingAmount": {
@@ -32,47 +30,40 @@
           {"title": "Partial", "enum": [1]},
           {"title": "Full", "enum": [2]}
         ],
-        "required": true,
         "description": "How much log do you want (partial will inform only about state changes, full will inform you about everything)"
       },
       "siteId": {
         "title": "Site ID",
         "type": "string",
-        "required": false,
         "description": "If you have multiple homes set up on your somfy account, you can specify it's 'Site ID' here so that the plugin knows which home to use. See available site IDs in plugin logs."
       },
       "realtimeEvents": {
         "title": "Realtime events",
         "type": "boolean",
         "default": true,
-        "required": false,
         "description": "Receives changes and alarms from Somfy as they happen, like the Somfy app: arming and disarming show up instantly, and HomeKit shows the alarm as triggered during an intrusion. Needs Node.js 22 or newer (polling only on older versions)."
       },
       "deviceStatus": {
         "title": "Device status",
         "type": "boolean",
         "default": true,
-        "required": false,
         "description": "Shows a low battery on the alarm in the Home app when a Somfy device needs new batteries, and whether the box is on mains power. A device or the box that stops answering is reported as a fault, which apps like Eve or Controller show (the Home app does not). The logs name the device."
       },
       "homeMode": {
         "title": "Home mode",
         "type": "boolean",
         "default": false,
-        "required": false,
         "description": "Offers \"Home\" in the Home app, besides \"Away\", \"Night\" and \"Off\". Home and Night both arm the Somfy partial mode."
       },
       "panicSwitch": {
         "title": "Panic switch",
         "type": "boolean",
         "default": false,
-        "required": false,
         "description": "Adds a switch that triggers the alarm when turned on, e.g. from a HomeKit automation using a non-Somfy sensor. It only works while the alarm is armed (away or night) and turns itself off right away. Warning: HomeKit does not ask for confirmation before an automation turns on a switch, and a triggered alarm may alert your monitoring service."
       },
       "panicSwitchName": {
         "title": "Panic switch name",
         "type": "string",
-        "required": false,
         "placeholder": "Somfy Protect Panic",
         "condition": {"functionBody": "return model.panicSwitch === true;"}
       },
@@ -80,7 +71,6 @@
         "title": "Panic mode",
         "type": "string",
         "default": "alarm",
-        "required": false,
         "oneOf": [
           {"title": "Alarm (with siren)", "enum": ["alarm"]},
           {"title": "Silent (no siren)", "enum": ["silent"]}
