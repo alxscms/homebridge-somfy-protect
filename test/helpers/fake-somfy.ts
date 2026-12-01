@@ -30,7 +30,8 @@ export class FakeSomfy {
   /** Devices of site-1, as GET /v3/site/site-1/device returns them. */
   devices: Array<Record<string, unknown>> = [
     {label: "Link", device_definition: {type: "box"}, status: {
-      battery_level: null, last_online_at: "2026-11-26T18:01:32.000000Z", last_offline_at: "2026-11-26T18:00:02.000000Z",
+      battery_level: null, power_mode: "current",
+      last_online_at: "2026-11-26T18:01:32.000000Z", last_offline_at: "2026-11-26T18:00:02.000000Z",
     }},
     {label: "Front door", device_definition: {type: "tag"}, status: {battery_level: 100, device_lost: false}},
     {label: "Siren", device_definition: {type: "siren"}, status: {battery_level: 90, device_lost: false}},

@@ -151,10 +151,17 @@ export class SomfyProtectAlarm {
     }
 
     const battery = host.service(this.hap.Service.Battery, config.name);
-    // the Home app shows any charging state as "Charging: No", which says nothing about Somfy devices
-    if (battery.testCharacteristic(ChargingState)) {
-      battery.removeCharacteristic(battery.getCharacteristic(ChargingState));
-    }
+    // "Charging" shows whether the box is on mains power: Somfy detectors run on batteries and never
+    // charge. Without that information (no box reporting it), the Home app shows no charging state.
+    const showBoxPower = (onMains: boolean | null) => {
+      if (onMains === null) {
+        if (battery.testCharacteristic(ChargingState)) {
+          battery.removeCharacteristic(battery.getCharacteristic(ChargingState));
+        }
+        return;
+      }
+      battery.getCharacteristic(ChargingState).updateValue(onMains ? ChargingState.CHARGING : ChargingState.NOT_CHARGING);
+    };
     const fault = securitySystem.getCharacteristic(StatusFault);
 
     const devices = new SomfyDevices(client, site, this.log);
@@ -166,6 +173,7 @@ export class SomfyProtectAlarm {
       if (summary.lowestBattery !== null) {
         battery.updateCharacteristic(BatteryLevel, summary.lowestBattery);
       }
+      showBoxPower(summary.boxOnMains);
     };
     devices.onChange(show);
 

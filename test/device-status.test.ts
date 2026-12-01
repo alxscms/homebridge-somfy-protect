@@ -39,10 +39,32 @@ describe("device status", () => {
     assert.equal(battery.getCharacteristic(StatusLowBattery).value, StatusLowBattery.BATTERY_LEVEL_NORMAL);
   });
 
-  it("has no charging state, which the Home app would show as \"Charging: No\"", async () => {
-    const {battery} = await createAlarm();
+  describe("box power, shown as the charging state", () => {
+    const {ChargingState} = hap.Characteristic;
 
-    assert.ok(!battery.testCharacteristic(hap.Characteristic.ChargingState));
+    it("is charging while the box is on mains power", async () => {
+      const {battery} = await createAlarm();
+
+      await waitFor(() => battery.getCharacteristic(ChargingState).value === ChargingState.CHARGING, "charging");
+    });
+
+    it("is not charging while the box runs on its backup battery, and charging again once plugged back", async () => {
+      setStatus("Link", {power_mode: "battery"});
+      const {battery} = await createAlarm();
+      await waitFor(() => battery.getCharacteristic(ChargingState).value === ChargingState.NOT_CHARGING, "not charging");
+
+      setStatus("Link", {power_mode: "current"});
+
+      await waitFor(() => battery.getCharacteristic(ChargingState).value === ChargingState.CHARGING, "charging again");
+    });
+
+    it("is not shown when no box reports its power", async () => {
+      setStatus("Link", {power_mode: undefined});
+      const {battery} = await createAlarm();
+      await sleep(50);
+
+      assert.ok(!battery.testCharacteristic(ChargingState));
+    });
   });
 
   it("shows a low battery and names the device in the logs", async () => {
