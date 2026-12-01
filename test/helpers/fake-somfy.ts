@@ -27,6 +27,17 @@ export class FakeSomfy {
   readonly password = "secret";
 
   sites: FakeSite[] = [{site_id: "site-1", name: "Home", security_level: "disarmed"}];
+  /** Devices of site-1, as GET /v3/site/site-1/device returns them. */
+  devices: Array<Record<string, unknown>> = [
+    {label: "Link", device_definition: {type: "box"}, status: {
+      battery_level: null, last_online_at: "2026-11-26T18:01:32.000000Z", last_offline_at: "2026-11-26T18:00:02.000000Z",
+    }},
+    {label: "Front door", device_definition: {type: "tag"}, status: {battery_level: 100, device_lost: false}},
+    {label: "Siren", device_definition: {type: "siren"}, status: {battery_level: 90, device_lost: false}},
+  ];
+
+  /** Device list requests fail with a 500 while set. */
+  failDevices = false;
   tokenLifetimeSeconds = 3600;
   rejectRefresh = false;
   failSecurity = false;
@@ -203,6 +214,12 @@ export class FakeSomfy {
       await new Promise((resolve) => setTimeout(resolve, this.siteResponseDelayMs));
       this.concurrentSiteRequests--;
       return this.send(res, 200, snapshot);
+    }
+    if (method === "GET" && subPath === "/device") {
+      if (this.failDevices) {
+        return this.send(res, 500, {message: "device failure"});
+      }
+      return this.send(res, 200, {items: this.devices});
     }
     if (method === "PUT" && subPath === "/security") {
       if (this.failSecurity) {

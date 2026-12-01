@@ -48,6 +48,13 @@
         "required": false,
         "description": "Receives changes and alarms from Somfy as they happen, like the Somfy app: arming and disarming show up instantly, and HomeKit shows the alarm as triggered during an intrusion. Needs Node.js 22 or newer (polling only on older versions)."
       },
+      "deviceStatus": {
+        "title": "Device status",
+        "type": "boolean",
+        "default": true,
+        "required": false,
+        "description": "Shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering, on the alarm in the Home app. The logs name the device."
+      },
       "panicSwitch": {
         "title": "Panic switch",
         "type": "boolean",

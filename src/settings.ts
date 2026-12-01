@@ -15,6 +15,8 @@ export const endpoints = {
 
 export const timings = {
   pollInterval: 10000,
+  /** Device health (batteries, unreachable devices) changes slowly: checked less often than the alarm. */
+  devicePollInterval: 5 * 60 * 1000,
   resumePollingDelay: 1000,
   panicSwitchResetDelay: 1000,
   /** First retry delay when the site can't be loaded at startup, doubled on each failure. */
@@ -30,3 +32,6 @@ export const timings = {
   /** How long an alarm is shown as triggered when Somfy gives no end time and no end event arrives. */
   maxAlarmDuration: 15 * 60 * 1000,
 };
+
+/** A device battery at or under this level, in percent, is reported as low. */
+export const LOW_BATTERY_LEVEL = 20;

@@ -40,3 +40,34 @@ export function isTokenResponse(value: unknown): value is TokenResponse {
     && typeof token.refresh_token === "string"
     && typeof token.expires_in === "number";
 }
+
+/** One Somfy device (detector, siren, keypad, box...), reduced to what tells its health. */
+export interface DeviceHealth {
+  label: string;
+  /** Battery level in percent, or null for devices on mains power (box, camera). */
+  batteryLevel: number | null;
+  /** The device does not answer the box anymore, or the box is offline. */
+  unreachable: boolean;
+}
+
+/*
+ * Reads a device from GET /site/{id}/device. "device_lost" is set when a device stops answering the
+ * box; the box itself reports when it last went online and offline.
+ */
+export function toDeviceHealth(value: unknown): DeviceHealth | undefined {
+  const device = value as {label?: unknown; device_definition?: {type?: unknown}; status?: Record<string, unknown>} | null;
+  if (typeof device !== "object" || device === null || typeof device.status !== "object" || device.status === null) {
+    return undefined;
+  }
+  const {status} = device;
+  const type = typeof device.device_definition?.type === "string" ? device.device_definition.type : "device";
+  const label = typeof device.label === "string" && device.label.trim() !== "" ? device.label : type;
+  const batteryLevel = typeof status.battery_level === "number" ? status.battery_level : null;
+  return {label, batteryLevel, unreachable: status.device_lost === true || isOffline(status)};
+}
+
+function isOffline(status: Record<string, unknown>): boolean {
+  const online = typeof status.last_online_at === "string" ? Date.parse(status.last_online_at) : NaN;
+  const offline = typeof status.last_offline_at === "string" ? Date.parse(status.last_offline_at) : NaN;
+  return !Number.isNaN(offline) && (Number.isNaN(online) || offline > online);
+}

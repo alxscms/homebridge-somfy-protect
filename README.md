@@ -24,6 +24,7 @@
 - **Arm and disarm from HomeKit**: away, night and off, from the Home app, Siri or automations.
 - **Instant updates**: arming or disarming from the Somfy app, a key fob or a keypad shows up in HomeKit right away.
 - **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification.
+- **Device status**: the Home app shows a low battery when a Somfy device needs new batteries, and a fault when a device or the box stops answering.
 - **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
 - **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
 - **Gentle on Somfy**: keeps its login across Homebridge restarts, and waits when Somfy limits requests instead of insisting.
@@ -68,6 +69,7 @@ That's it: the alarm shows up in the Home app as a security system.
 | `name` | `Somfy Protect` | Name of the alarm in HomeKit. |
 | `siteId` | first site | Which home to use when your Somfy account has several. The available site IDs are listed in the Homebridge logs at startup. |
 | `realtimeEvents` | `true` | Instant updates and triggered alarm, see [Realtime events](#realtime-events). |
+| `deviceStatus` | `true` | Low battery and fault on the alarm, see [Device status](#device-status). |
 | `loggingAmount` | `0` | `0` errors and warnings only, `1` also state changes, `2` everything (useful to report a bug). |
 | `panicSwitch` | `false` | Adds a panic switch, see [Panic switch](#panic-switch). |
 | `panicSwitchName` | `<name> Panic` | Name of the panic switch in HomeKit. |
@@ -99,6 +101,15 @@ The plugin listens to Somfy's realtime events, the same way the Somfy app does:
 - during an intrusion or a panic alarm, HomeKit shows the alarm as **triggered** until the alarm ends or is disarmed
 
 The plugin also checks the alarm every 10 seconds as a fallback, so HomeKit stays right even if an event is missed. Realtime events need Node.js 22 or newer: on older versions the plugin only does these checks. Set `"realtimeEvents": false` to turn them off.
+
+## Device status
+
+Every 5 minutes, the plugin checks the Somfy devices (detectors, sirens, keypads, the box) and shows on the alarm, in the Home app:
+
+- a **low battery** when a device's battery is at 20% or less, with the lowest battery level of your devices
+- a **fault** while a device does not answer the box anymore, or while the box is offline
+
+The Homebridge logs name the device. Set `"deviceStatus": false` to turn this off.
 
 ## Panic switch
 

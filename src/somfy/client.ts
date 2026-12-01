@@ -1,7 +1,7 @@
 import type {PluginLog} from "../log";
 import {endpoints, timings} from "../settings";
 import type {Token, TokenStore} from "./token-store";
-import {isSite, isTokenResponse, PanicType, SecurityLevel, Site, TokenResponse} from "./types";
+import {DeviceHealth, isSite, isTokenResponse, PanicType, SecurityLevel, Site, toDeviceHealth, TokenResponse} from "./types";
 
 // Public OAuth client of the official Somfy Protect app.
 const CLIENT_ID = "84eddf48-2b8e-11e5-b2a5-124cfab25595_475buqrf8v8kgwoo4gow08gkkc0ck80488wo44s8o48sg84k40";
@@ -79,6 +79,15 @@ export class SomfyClient {
       throw new SomfyApiError("Unexpected response from Somfy: invalid site");
     }
     return site;
+  }
+
+  async getDevices(siteId: string): Promise<DeviceHealth[]> {
+    const body = await this.request("GET", `/site/${encodeURIComponent(siteId)}/device`);
+    const items = (body as {items?: unknown} | null)?.items;
+    if (!Array.isArray(items)) {
+      throw new SomfyApiError("Unexpected response from Somfy: missing device list");
+    }
+    return items.map(toDeviceHealth).filter((device) => device !== undefined);
   }
 
   async setSecurityLevel(siteId: string, status: SecurityLevel): Promise<void> {

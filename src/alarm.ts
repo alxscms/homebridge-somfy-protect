@@ -5,6 +5,7 @@ import {LoggingAmount, PluginLog} from "./log";
 import {PLUGIN_ALIAS, timings} from "./settings";
 import {SomfySite} from "./site";
 import {SomfyClient} from "./somfy/client";
+import {DevicesSummary, SomfyDevices} from "./devices";
 import {SomfyEvents} from "./somfy/events";
 import {FileTokenStore} from "./somfy/token-store";
 import type {SecurityLevel} from "./somfy/types";
@@ -13,8 +14,8 @@ import type {SecurityLevel} from "./somfy/types";
 export interface ServiceHost {
   /** The service of this type (and subtype), created if it does not exist yet. */
   service(type: WithUUID<typeof Service>, name: string, subtype?: string): Service;
-  /** Removes the service of this type and subtype, if it exists. */
-  removeService(type: WithUUID<typeof Service>, subtype: string): void;
+  /** Removes the service of this type (and subtype), if it exists. */
+  removeService(type: WithUUID<typeof Service>, subtype?: string): void;
 }
 
 /**
@@ -65,14 +66,18 @@ export class SomfyProtectAlarm {
     const securitySystem = this.setUpSecuritySystem(host, config.name);
     this.setUpPanicSwitch(host, config);
 
+    const devices = this.setUpDeviceStatus(host, securitySystem, config, client, this.site);
+
     this.site.onChange(() => {
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemCurrentState, this.currentState());
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemTargetState, this.targetState());
+      devices?.startOnce();
     });
     void this.site.start();
     const events = this.startRealtimeEvents(config.realtimeEvents, client, this.site);
     api.on("shutdown", () => {
       events?.stop();
+      devices?.stop();
       this.site?.stop();
     });
 
@@ -123,6 +128,49 @@ export class SomfyProtectAlarm {
       });
 
     return service;
+  }
+
+  /*
+   * Low battery (a Battery service) and fault (on the security system), from the health of the Somfy
+   * devices. They are only shown on the alarm: the devices themselves are not published.
+   */
+  private setUpDeviceStatus(host: ServiceHost, securitySystem: Service, config: PluginConfig, client: SomfyClient,
+    site: SomfySite): {startOnce(): void; stop(): void} | undefined {
+    const {StatusFault, StatusLowBattery, BatteryLevel, ChargingState} = this.hap.Characteristic;
+    if (!config.deviceStatus) {
+      host.removeService(this.hap.Service.Battery);
+      if (securitySystem.testCharacteristic(StatusFault)) {
+        securitySystem.removeCharacteristic(securitySystem.getCharacteristic(StatusFault));
+      }
+      return undefined;
+    }
+
+    const battery = host.service(this.hap.Service.Battery, config.name);
+    battery.setCharacteristic(ChargingState, ChargingState.NOT_CHARGEABLE);
+    const fault = securitySystem.getCharacteristic(StatusFault);
+
+    const devices = new SomfyDevices(client, site, this.log);
+    const show = (summary: DevicesSummary) => {
+      fault.updateValue(summary.unreachable.length > 0 ? StatusFault.GENERAL_FAULT : StatusFault.NO_FAULT);
+      battery.updateCharacteristic(StatusLowBattery, summary.lowBattery.length > 0
+        ? StatusLowBattery.BATTERY_LEVEL_LOW
+        : StatusLowBattery.BATTERY_LEVEL_NORMAL);
+      if (summary.lowestBattery !== null) {
+        battery.updateCharacteristic(BatteryLevel, summary.lowestBattery);
+      }
+    };
+    devices.onChange(show);
+
+    let started = false;
+    return {
+      startOnce: () => {
+        if (!started) {
+          started = true;
+          devices.start();
+        }
+      },
+      stop: () => devices.stop(),
+    };
   }
 
   private setUpPanicSwitch(host: ServiceHost, config: PluginConfig): void {
