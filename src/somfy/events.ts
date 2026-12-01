@@ -1,6 +1,6 @@
 import type {PluginLog} from "../log";
 import {endpoints, timings} from "../settings";
-import {errorMessage, SomfyAuthError, SomfyClient} from "./client";
+import {errorMessage, SomfyAuthError, SomfyClient, SomfyRateLimitError} from "./client";
 import {isSecurityLevel, SecurityLevel} from "./types";
 
 export type SomfyEvent =
@@ -59,7 +59,7 @@ export class SomfyEvents {
         return; // already reported by the site, and retrying won't help
       }
       this.log.verbose(`Realtime events: could not get a token (${errorMessage(error)})`);
-      this.scheduleReconnect();
+      this.scheduleReconnect(error instanceof SomfyRateLimitError ? error.retryAfterMs : 0);
       return;
     }
     if (this.stopped) {
@@ -131,11 +131,12 @@ export class SomfyEvents {
     }
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(minimumDelay = 0): void {
     if (this.stopped || this.reconnectTimer !== null) {
       return;
     }
-    const delay = Math.min(timings.eventsReconnectDelay * 2 ** this.failures, timings.maxEventsReconnectDelay);
+    const backoff = Math.min(timings.eventsReconnectDelay * 2 ** this.failures, timings.maxEventsReconnectDelay);
+    const delay = Math.max(backoff, minimumDelay);
     this.failures++;
     const message = `Realtime events unavailable, reconnecting in ${Math.round(delay / 1000)} s (polling keeps working meanwhile)`;
     if (this.failures === FAILURES_BEFORE_WARNING) {

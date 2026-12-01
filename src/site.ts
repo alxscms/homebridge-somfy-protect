@@ -1,6 +1,6 @@
 import type {PluginLog} from "./log";
 import {timings} from "./settings";
-import {errorMessage, SomfyAuthError, SomfyClient} from "./somfy/client";
+import {errorMessage, SomfyAuthError, SomfyClient, SomfyRateLimitError} from "./somfy/client";
 import type {SomfyEvent} from "./somfy/events";
 import type {PanicType, SecurityLevel, Site} from "./somfy/types";
 
@@ -21,6 +21,8 @@ export class SomfySite {
   private resumeTimer: NodeJS.Timeout | null = null;
   private retryTimer: NodeJS.Timeout | null = null;
   private failedStarts = 0;
+  /** Set while Somfy limits requests, to wait until then. */
+  private rateLimitedUntil = 0;
   private polling = false;
   /** Bumped on every realtime event, so that a poll answered before it is not applied after it. */
   private revision = 0;
@@ -179,6 +181,10 @@ export class SomfySite {
         this.log.error(`${error.message}, then restart Homebridge`);
         return {found: false, retry: false};
       }
+      if (error instanceof SomfyRateLimitError) {
+        this.handleRateLimit(error);
+        return {found: false, retry: true};
+      }
       this.log.error(`Could not retrieve site: ${errorMessage(error)}`);
       return {found: false, retry: true};
     }
@@ -210,8 +216,23 @@ export class SomfySite {
     sites.forEach((site, index) => logLine(`Site ${index + 1}: ${site.name}, site ID: ${site.site_id}`));
   }
 
+  /*
+   * Somfy refuses requests for a while, usually after too many logins (e.g. Homebridge restarted
+   * many times). Retrying sooner would only extend the block, so wait as long as Somfy asks.
+   */
+  private handleRateLimit(error: SomfyRateLimitError): void {
+    const delay = error.retryAfterMs;
+    const alreadyLimited = Date.now() < this.rateLimitedUntil;
+    this.rateLimitedUntil = Math.max(this.rateLimitedUntil, Date.now() + delay);
+    if (!alreadyLimited) {
+      this.log.warn("Somfy is limiting requests (HTTP 429), usually after too many logins: "
+        + `waiting ${Math.round(delay / 1000)} s before trying again. Avoid restarting Homebridge meanwhile.`);
+    }
+  }
+
   private scheduleStartRetry(): void {
-    const delay = Math.min(timings.startRetryDelay * 2 ** this.failedStarts, timings.maxStartRetryDelay);
+    const backoff = Math.min(timings.startRetryDelay * 2 ** this.failedStarts, timings.maxStartRetryDelay);
+    const delay = Math.max(backoff, this.rateLimitedUntil - Date.now());
     this.failedStarts++;
     this.log.warn(`Will try to connect to Somfy again in ${Math.round(delay / 1000)} s`);
     this.retryTimer = setTimeout(() => {
@@ -247,7 +268,7 @@ export class SomfySite {
 
   /** Skipped while the previous poll is still waiting for Somfy, so slow responses don't pile up. */
   private async poll(): Promise<void> {
-    if (this.siteId === null || this.polling) {
+    if (this.siteId === null || this.polling || Date.now() < this.rateLimitedUntil) {
       return;
     }
     this.polling = true;
@@ -260,7 +281,11 @@ export class SomfySite {
       this.log.verbose(`Polled security level: ${site.security_level}`);
       this.updateCurrent(site.security_level);
     } catch (error) {
-      this.log.error(errorMessage(error));
+      if (error instanceof SomfyRateLimitError) {
+        this.handleRateLimit(error);
+      } else {
+        this.log.error(errorMessage(error));
+      }
     } finally {
       this.polling = false;
     }
