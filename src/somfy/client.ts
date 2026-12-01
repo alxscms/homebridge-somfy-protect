@@ -205,7 +205,9 @@ export class SomfyClient {
       throw new SomfyRateLimitError(`${method} ${url} failed: Somfy is limiting requests (status 429)`, wait);
     }
     if (!response.ok) {
-      throw new SomfyApiError(`${method} ${url} failed with status ${response.status}`, response.status);
+      const reason = errorReason(text);
+      throw new SomfyApiError(`${method} ${url} failed with status ${response.status}${reason ? `: ${reason}` : ""}`,
+        response.status);
     }
     try {
       return text ? JSON.parse(text) : undefined;
@@ -221,6 +223,32 @@ function toToken(response: TokenResponse): Token {
     refreshToken: response.refresh_token,
     expiresAt: Date.now() + response.expires_in * 1000,
   };
+}
+
+/** Longest reason quoted from an error response, so that an unexpected page can't flood the logs. */
+const MAX_REASON_LENGTH = 200;
+
+/*
+ * Why Somfy refused a request, from the body of its error response, e.g. when it refuses to arm.
+ * Somfy answers with JSON such as {"message": "..."} or, for logins, {"error": "...", "error_description": "..."}.
+ */
+function errorReason(text: string): string | undefined {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof body !== "object" || body === null) {
+    return undefined;
+  }
+  const fields = body as Record<string, unknown>;
+  const reason = [fields.message, fields.error_description, fields.error]
+    .find((value): value is string => typeof value === "string" && value.trim() !== "");
+  if (!reason) {
+    return undefined;
+  }
+  return reason.length > MAX_REASON_LENGTH ? `${reason.slice(0, MAX_REASON_LENGTH)}…` : reason;
 }
 
 /** A 4xx answer to a login means wrong credentials, except a timeout or a rate limit. */

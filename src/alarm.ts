@@ -12,6 +12,8 @@ import type {SecurityLevel} from "./somfy/types";
 
 /** Where the alarm's HomeKit services live: a platform accessory, or a legacy accessory plugin. */
 export interface ServiceHost {
+  /** Whether the service of this type (and subtype) exists, e.g. restored from Homebridge's cache. */
+  hasService(type: WithUUID<typeof Service>, subtype?: string): boolean;
   /** The service of this type (and subtype), created if it does not exist yet. */
   service(type: WithUUID<typeof Service>, name: string, subtype?: string): Service;
   /** Removes the service of this type (and subtype), if it exists. */
@@ -30,9 +32,22 @@ const PANIC_SUBTYPE = "panic";
 /** In the Homebridge storage directory: delete it to force a new login. */
 const TOKEN_FILE = "somfy-protect-token.json";
 
-function replaceInvalidValue(characteristic: Characteristic, validValues: number[], fallback: number): void {
-  if (!validValues.includes(characteristic.value as number)) {
-    characteristic.value = fallback;
+/** Somfy's partial mode is shown as "Home" or "Night", whichever was chosen last. */
+type PartialState = "home" | "night";
+
+/*
+ * A new service starts at 0 ("home"), which Somfy has no equivalent for: it starts at "disarmed" instead.
+ * A value restored from Homebridge's cache is kept, as a change would be seen by HomeKit automations,
+ * except "home" without the home mode, shown as "night" as both are the Somfy partial mode.
+ */
+function replaceInvalidValue(characteristic: Characteristic, restored: boolean, validValues: number[],
+  disarmed: number, night: number): void {
+  const value = characteristic.value as number;
+  const home = 0;
+  if (!restored) {
+    characteristic.value = disarmed;
+  } else if (!validValues.includes(value)) {
+    characteristic.value = value === home ? night : disarmed;
   }
 }
 
@@ -44,6 +59,7 @@ export class SomfyProtectAlarm {
   private readonly hap: HAP;
   private readonly log: PluginLog;
   private readonly site: SomfySite | null = null;
+  private partialState: PartialState = "night";
 
   constructor(logging: Logging, result: ConfigResult, api: API, host: ServiceHost) {
     this.hap = api.hap;
@@ -52,7 +68,7 @@ export class SomfyProtectAlarm {
       this.log = new PluginLog(logging, LoggingAmount.OFF);
       result.errors.forEach((error) => this.log.error(`Invalid config: ${error}`));
       this.setUpInformation(host, result.name);
-      this.setUpSecuritySystem(host, result.name);
+      this.setUpSecuritySystem(host, result.name, false);
       return;
     }
 
@@ -63,7 +79,7 @@ export class SomfyProtectAlarm {
     this.site = new SomfySite(client, this.log, config.siteId);
 
     const information = this.setUpInformation(host, config.name);
-    const securitySystem = this.setUpSecuritySystem(host, config.name);
+    const securitySystem = this.setUpSecuritySystem(host, config.name, config.homeMode);
     this.setUpPanicSwitch(host, config);
 
     const devices = this.setUpDeviceStatus(host, securitySystem, information, config, client, this.site);
@@ -95,16 +111,23 @@ export class SomfyProtectAlarm {
       .setCharacteristic(this.hap.Characteristic.Model, name);
   }
 
-  private setUpSecuritySystem(host: ServiceHost, name: string): Service {
+  private setUpSecuritySystem(host: ServiceHost, name: string, homeMode: boolean): Service {
     const {SecuritySystemCurrentState: Current, SecuritySystemTargetState: Target} = this.hap.Characteristic;
+    const restored = host.hasService(this.hap.Service.SecuritySystem);
     const service = host.service(this.hap.Service.SecuritySystem, name);
 
     const currentValues = [Current.AWAY_ARM, Current.NIGHT_ARM, Current.DISARMED, Current.ALARM_TRIGGERED];
     const targetValues = [Target.AWAY_ARM, Target.NIGHT_ARM, Target.DISARM];
-    // a new service starts at 0 ("home"), which is not offered as Somfy has no equivalent; a value
-    // restored from Homebridge's cache is kept, as a change would be seen by HomeKit automations
-    replaceInvalidValue(service.getCharacteristic(Current), currentValues, Current.DISARMED);
-    replaceInvalidValue(service.getCharacteristic(Target), targetValues, Target.DISARM);
+    if (homeMode) {
+      currentValues.push(Current.STAY_ARM);
+      targetValues.push(Target.STAY_ARM);
+    }
+    replaceInvalidValue(service.getCharacteristic(Current), restored, currentValues, Current.DISARMED, Current.NIGHT_ARM);
+    replaceInvalidValue(service.getCharacteristic(Target), restored, targetValues, Target.DISARM, Target.NIGHT_ARM);
+    // after a restart, the partial mode keeps showing the way it was last chosen
+    if (homeMode && service.getCharacteristic(Target).value === Target.STAY_ARM) {
+      this.partialState = "home";
+    }
 
     service.getCharacteristic(Current)
       .setProps({validValues: currentValues})
@@ -124,9 +147,21 @@ export class SomfyProtectAlarm {
       .onSet(async (value: CharacteristicValue) => {
         const level = this.toSecurityLevel(value);
         this.log.info(`Target state was set to: ${level}`);
+        const previousPartialState = this.partialState;
+        if (value === Target.STAY_ARM || value === Target.NIGHT_ARM) {
+          this.partialState = value === Target.STAY_ARM ? "home" : "night";
+        }
         try {
           await this.requireSite().setTargetLevel(level);
+          // switching between Home and Night keeps Somfy in partial mode: no change will come from Somfy
+          if (this.site?.currentLevel === level) {
+            service.updateCharacteristic(Current, this.currentState());
+          }
         } catch {
+          this.partialState = previousPartialState;
+          if (this.site?.isInitialized()) {
+            service.updateCharacteristic(Target, this.targetState());
+          }
           // shows "No Response" in the Home app instead of silently going back to the previous state
           throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
         }
@@ -265,14 +300,16 @@ export class SomfyProtectAlarm {
       return Current.ALARM_TRIGGERED;
     }
     const level = site.currentLevel!;
-    const states: Record<SecurityLevel, number> = {armed: Current.AWAY_ARM, partial: Current.NIGHT_ARM, disarmed: Current.DISARMED};
+    const partial = this.partialState === "home" ? Current.STAY_ARM : Current.NIGHT_ARM;
+    const states: Record<SecurityLevel, number> = {armed: Current.AWAY_ARM, partial, disarmed: Current.DISARMED};
     return states[level];
   }
 
   private targetState(): number {
     const level = this.requireSite().targetLevel!;
     const {SecuritySystemTargetState: Target} = this.hap.Characteristic;
-    const states: Record<SecurityLevel, number> = {armed: Target.AWAY_ARM, partial: Target.NIGHT_ARM, disarmed: Target.DISARM};
+    const partial = this.partialState === "home" ? Target.STAY_ARM : Target.NIGHT_ARM;
+    const states: Record<SecurityLevel, number> = {armed: Target.AWAY_ARM, partial, disarmed: Target.DISARM};
     return states[level];
   }
 
@@ -281,6 +318,7 @@ export class SomfyProtectAlarm {
     switch (value) {
       case Target.AWAY_ARM:
         return "armed";
+      case Target.STAY_ARM: // only offered with the home mode
       case Target.NIGHT_ARM:
         return "partial";
       case Target.DISARM:

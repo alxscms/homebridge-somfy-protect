@@ -57,13 +57,17 @@ export class SomfyProtectPlatform implements DynamicPlatformPlugin {
 }
 
 function platformServiceHost(accessory: PlatformAccessory): ServiceHost {
+  const find = (type: WithUUID<typeof Service>, subtype?: string) =>
+    subtype === undefined ? accessory.getService(type) : accessory.getServiceById(type, subtype);
   return {
+    hasService(type: WithUUID<typeof Service>, subtype?: string): boolean {
+      return find(type, subtype) !== undefined;
+    },
     service(type: WithUUID<typeof Service>, name: string, subtype?: string): Service {
-      const existing = subtype === undefined ? accessory.getService(type) : accessory.getServiceById(type, subtype);
-      return existing ?? accessory.addService(type, name, subtype as string);
+      return find(type, subtype) ?? accessory.addService(type, name, subtype as string);
     },
     removeService(type: WithUUID<typeof Service>, subtype?: string): void {
-      const existing = subtype === undefined ? accessory.getService(type) : accessory.getServiceById(type, subtype);
+      const existing = find(type, subtype);
       if (existing) {
         accessory.removeService(existing);
       }

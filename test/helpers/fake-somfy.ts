@@ -29,12 +29,12 @@ export class FakeSomfy {
   sites: FakeSite[] = [{site_id: "site-1", name: "Home", security_level: "disarmed"}];
   /** Devices of site-1, as GET /v3/site/site-1/device returns them. */
   devices: Array<Record<string, unknown>> = [
-    {label: "Link", version: "2.14.0", device_definition: {type: "box", label: "Link"}, status: {
+    {device_id: "link-1", label: "Link", version: "2.14.0", device_definition: {type: "box", label: "Link"}, status: {
       battery_level: null, power_mode: "current",
       last_online_at: "2026-11-26T18:01:32.000000Z", last_offline_at: "2026-11-26T18:00:02.000000Z",
     }},
-    {label: "Front door", device_definition: {type: "tag"}, status: {battery_level: 100, device_lost: false}},
-    {label: "Siren", device_definition: {type: "siren"}, status: {battery_level: 90, device_lost: false}},
+    {device_id: "tag-1", label: "Front door", device_definition: {type: "tag"}, status: {battery_level: 100, device_lost: false}},
+    {device_id: "siren-1", label: "Siren", device_definition: {type: "siren"}, status: {battery_level: 90, device_lost: false}},
   ];
 
   /** Device list requests fail with a 500 while set. */
@@ -42,6 +42,8 @@ export class FakeSomfy {
   tokenLifetimeSeconds = 3600;
   rejectRefresh = false;
   failSecurity = false;
+  /** When set, security level changes are refused with a 400 and this message, like Somfy explains a refusal. */
+  refuseSecurity: string | undefined = undefined;
   failPanic = false;
   /** Number of upcoming token requests refused with a 429, to simulate Somfy limiting logins. */
   tokenRateLimits = 0;
@@ -225,6 +227,9 @@ export class FakeSomfy {
     if (method === "PUT" && subPath === "/security") {
       if (this.failSecurity) {
         return this.send(res, 500, {message: "security failure"});
+      }
+      if (this.refuseSecurity !== undefined) {
+        return this.send(res, 400, {message: this.refuseSecurity});
       }
       site.security_level = body?.status as SecurityLevel;
       return this.send(res, 200, {});

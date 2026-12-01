@@ -151,6 +151,27 @@ describe("realtime events", () => {
       });
     }
 
+    it("names the detector that triggered the alarm", async () => {
+      const {current} = await createConnectedAccessory("armed");
+
+      h.somfy.emit({...alarm("alarm.trespass"), device_id: "tag-1", device_type: "tag"});
+
+      await waitFor(() => current.value === Current.ALARM_TRIGGERED, "triggered");
+      await waitFor(() => h.logs.some((l) => l.level === "warn" && l.message === "Alarm triggered (intrusion) by Front door"),
+        "alarm logged with the detector");
+    });
+
+    it("still logs the alarm when the detector can't be found", async () => {
+      h.somfy.failDevices = true;
+      const {current} = await createConnectedAccessory("armed");
+
+      h.somfy.emit(alarm("alarm.trespass"));
+
+      await waitFor(() => current.value === Current.ALARM_TRIGGERED, "triggered");
+      await waitFor(() => h.logs.some((l) => l.level === "warn" && l.message === "Alarm triggered (intrusion)"),
+        "alarm logged without the detector");
+    });
+
     it("stays triggered while polling keeps reporting the armed level", async () => {
       const {current} = await createConnectedAccessory("armed");
       h.somfy.emit(alarm("alarm.trespass"));

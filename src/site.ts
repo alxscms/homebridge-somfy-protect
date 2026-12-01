@@ -169,7 +169,7 @@ export class SomfySite {
         this.updateCurrent(event.level);
         break;
       case "alarmStart":
-        this.startAlarm(event.cause, event.endsAt);
+        this.startAlarm(event.cause, event.endsAt, event.deviceId);
         break;
       case "alarmEnd":
         this.endAlarm();
@@ -310,19 +310,40 @@ export class SomfySite {
    * "alarm.end" or a disarm arrives first. Without end_at, it ends after maxAlarmDuration at the latest,
    * so that a missed "alarm.end" (e.g. during a reconnection) can't leave HomeKit stuck on "triggered".
    */
-  private startAlarm(cause: "trespass" | "panic", endsAt: number | null): void {
+  private startAlarm(cause: "trespass" | "panic", endsAt: number | null, deviceId: string | null): void {
     this.clearAlarmEndTimer();
     if (endsAt !== null && endsAt <= Date.now()) {
       return; // already over, e.g. an old event replayed after a reconnection
     }
     this.alarmInProgress = true;
-    this.log.warn(`Alarm triggered (${cause === "panic" ? "panic" : "intrusion"})`);
+    void this.logAlarm(cause, deviceId);
     const duration = endsAt !== null ? endsAt - Date.now() : timings.maxAlarmDuration;
     this.alarmEndTimer = setTimeout(() => {
       this.alarmEndTimer = null;
       this.endAlarm();
     }, duration);
     this.notify();
+  }
+
+  /** Logs the alarm with the name of the detector that triggered it, e.g. "Alarm triggered (intrusion) by Front door". */
+  private async logAlarm(cause: "trespass" | "panic", deviceId: string | null): Promise<void> {
+    const message = `Alarm triggered (${cause === "panic" ? "panic" : "intrusion"})`;
+    const device = deviceId !== null ? await this.deviceLabel(deviceId) : undefined;
+    this.log.warn(device ? `${message} by ${device}` : message);
+  }
+
+  /** The name of a device, as in the Somfy app; undefined when Somfy can't tell right now. */
+  private async deviceLabel(deviceId: string): Promise<string | undefined> {
+    if (this.siteId === null) {
+      return undefined;
+    }
+    try {
+      const devices = await this.client.getDevices(this.siteId);
+      return devices.find((device) => device.id === deviceId)?.label;
+    } catch (error) {
+      this.log.verbose(`Could not get the name of the device that triggered the alarm: ${errorMessage(error)}`);
+      return undefined;
+    }
   }
 
   private endAlarm(): void {

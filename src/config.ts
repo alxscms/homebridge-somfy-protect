@@ -14,6 +14,8 @@ export interface PluginConfig {
   siteId: string | undefined;
   realtimeEvents: boolean;
   deviceStatus: boolean;
+  /** Offers "Home" in HomeKit, besides "Night": both arm Somfy in partial mode. */
+  homeMode: boolean;
   panicSwitch: PanicSwitchConfig | undefined;
 }
 
@@ -54,6 +56,7 @@ export function parseConfig(raw: Record<string, unknown>): ConfigResult {
       siteId: optionalString(raw.siteId),
       realtimeEvents: raw.realtimeEvents !== false,
       deviceStatus: raw.deviceStatus !== false,
+      homeMode: raw.homeMode === true,
       panicSwitch: raw.panicSwitch === true
         ? {
           name: optionalString(raw.panicSwitchName) ?? `${name} Panic`,
