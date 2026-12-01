@@ -151,7 +151,10 @@ export class SomfyProtectAlarm {
     }
 
     const battery = host.service(this.hap.Service.Battery, config.name);
-    battery.setCharacteristic(ChargingState, ChargingState.NOT_CHARGEABLE);
+    // the Home app shows any charging state as "Charging: No", which says nothing about Somfy devices
+    if (battery.testCharacteristic(ChargingState)) {
+      battery.removeCharacteristic(battery.getCharacteristic(ChargingState));
+    }
     const fault = securitySystem.getCharacteristic(StatusFault);
 
     const devices = new SomfyDevices(client, site, this.log);

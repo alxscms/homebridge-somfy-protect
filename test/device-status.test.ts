@@ -39,6 +39,12 @@ describe("device status", () => {
     assert.equal(battery.getCharacteristic(StatusLowBattery).value, StatusLowBattery.BATTERY_LEVEL_NORMAL);
   });
 
+  it("has no charging state, which the Home app would show as \"Charging: No\"", async () => {
+    const {battery} = await createAlarm();
+
+    assert.ok(!battery.testCharacteristic(hap.Characteristic.ChargingState));
+  });
+
   it("shows a low battery and names the device in the logs", async () => {
     setStatus("Front door", {battery_level: 15});
     const {battery} = await createAlarm();
