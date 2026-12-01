@@ -39,6 +39,24 @@ describe("device status", () => {
     assert.equal(battery.getCharacteristic(StatusLowBattery).value, StatusLowBattery.BATTERY_LEVEL_NORMAL);
   });
 
+  it("shows the model and firmware version of the box in the accessory details", async () => {
+    const accessory = h.createAccessory();
+    const information = service(accessory, hap.Service.AccessoryInformation);
+
+    await waitFor(() => information.getCharacteristic(hap.Characteristic.FirmwareRevision).value === "2.14.0", "firmware");
+    assert.equal(information.getCharacteristic(hap.Characteristic.Model).value, "Link");
+    assert.equal(information.getCharacteristic(hap.Characteristic.Manufacturer).value, "Somfy");
+  });
+
+  it("ignores a firmware version HomeKit would not accept", async () => {
+    device("Link").version = "2.14.0-beta";
+    const accessory = h.createAccessory();
+    const information = service(accessory, hap.Service.AccessoryInformation);
+    await waitFor(() => information.getCharacteristic(hap.Characteristic.Model).value === "Link", "model");
+
+    assert.notEqual(information.getCharacteristic(hap.Characteristic.FirmwareRevision).value, "2.14.0-beta");
+  });
+
   describe("box power, shown as the charging state", () => {
     const {ChargingState} = hap.Characteristic;
 
