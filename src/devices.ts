@@ -9,8 +9,8 @@ export interface DevicesSummary {
   lowestBattery: number | null;
   /** Devices whose battery is low. */
   lowBattery: string[];
-  /** Devices that don't answer, or the box being offline. */
-  unreachable: string[];
+  /** Devices with a problem, as "label: problem" (not reachable, power cut...). */
+  faults: string[];
 }
 
 /*
@@ -98,11 +98,11 @@ export class SomfyDevices {
     for (const label of summary.lowBattery.filter((l) => !previous?.lowBattery.includes(l))) {
       this.log.warn(`Low battery: ${label}`);
     }
-    for (const label of summary.unreachable.filter((l) => !previous?.unreachable.includes(l))) {
-      this.log.warn(`Not reachable: ${label}`);
+    for (const fault of summary.faults.filter((f) => !previous?.faults.includes(f))) {
+      this.log.warn(`Fault: ${fault}`);
     }
-    for (const label of (previous?.unreachable ?? []).filter((l) => !summary.unreachable.includes(l))) {
-      this.log.info(`Reachable again: ${label}`);
+    for (const fault of (previous?.faults ?? []).filter((f) => !summary.faults.includes(f))) {
+      this.log.always(`Fault cleared: ${fault}`);
     }
     if (!previous || !sameSummary(previous, summary)) {
       this.listeners.forEach((listener) => listener(summary));
@@ -115,12 +115,12 @@ export function summarize(devices: DeviceHealth[]): DevicesSummary {
   return {
     lowestBattery: levels.length > 0 ? Math.min(...levels) : null,
     lowBattery: devices.filter((d) => d.batteryLevel !== null && d.batteryLevel <= LOW_BATTERY_LEVEL).map((d) => d.label),
-    unreachable: devices.filter((d) => d.unreachable).map((d) => d.label),
+    faults: devices.flatMap((d) => d.problems.map((problem) => `${d.label}: ${problem}`)),
   };
 }
 
 function sameSummary(a: DevicesSummary, b: DevicesSummary): boolean {
   return a.lowestBattery === b.lowestBattery
     && a.lowBattery.join("\n") === b.lowBattery.join("\n")
-    && a.unreachable.join("\n") === b.unreachable.join("\n");
+    && a.faults.join("\n") === b.faults.join("\n");
 }

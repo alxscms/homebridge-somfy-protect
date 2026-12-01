@@ -156,7 +156,7 @@ export class SomfyProtectAlarm {
 
     const devices = new SomfyDevices(client, site, this.log);
     const show = (summary: DevicesSummary) => {
-      fault.updateValue(summary.unreachable.length > 0 ? StatusFault.GENERAL_FAULT : StatusFault.NO_FAULT);
+      fault.updateValue(summary.faults.length > 0 ? StatusFault.GENERAL_FAULT : StatusFault.NO_FAULT);
       battery.updateCharacteristic(StatusLowBattery, summary.lowBattery.length > 0
         ? StatusLowBattery.BATTERY_LEVEL_LOW
         : StatusLowBattery.BATTERY_LEVEL_NORMAL);
