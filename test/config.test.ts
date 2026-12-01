@@ -13,8 +13,8 @@ describe("config", () => {
     await h.dispose();
   });
 
-  it("reports every missing required field and never calls Somfy", async () => {
-    const accessory = h.createAccessory({username: undefined, password: ""});
+  it("reports every missing required field, publishes nothing and never calls Somfy", async () => {
+    const {registered} = h.startPlatform({username: undefined, password: ""});
     await sleep(100);
 
     const errors = h.logs.filter((l) => l.level === "error").map((l) => l.message);
@@ -22,9 +22,18 @@ describe("config", () => {
     assert.match(errors[0], /"username" is required/);
     assert.match(errors[1], /"password" is required/);
     assert.equal(h.somfy.requests.length, 0);
+    assert.equal(registered.length, 0);
+  });
 
-    // the accessory still exists in HomeKit, but reports a communication failure
-    const currentState = service(accessory, hap.Service.SecuritySystem)
+  it("keeps an alarm already in HomeKit when the config becomes invalid, reporting a communication failure", async () => {
+    const cached = h.cachedAccessory("Somfy Protect");
+    const {updated, unregistered} = h.startPlatform({password: ""}, [cached]);
+    await sleep(100);
+
+    assert.deepEqual(updated, [cached]);
+    assert.equal(unregistered.length, 0);
+    assert.equal(h.somfy.requests.length, 0);
+    const currentState = service({getServices: () => (cached as unknown as hap.Accessory).services}, hap.Service.SecuritySystem)
       .getCharacteristic(hap.Characteristic.SecuritySystemCurrentState);
     await assert.rejects(currentState.handleGetRequest());
   });

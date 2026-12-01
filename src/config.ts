@@ -1,4 +1,3 @@
-import type {AccessoryConfig} from "homebridge";
 import {LoggingAmount} from "./log";
 import type {PanicType} from "./somfy/types";
 
@@ -24,10 +23,10 @@ export type ConfigResult =
 const DEFAULT_NAME = "Somfy Protect";
 
 /*
- * Reads the raw accessory config from Homebridge's config.json into a typed config,
+ * Reads the raw plugin config from Homebridge's config.json into a typed config,
  * reporting every problem at once instead of failing later with an obscure error.
  */
-export function parseConfig(raw: AccessoryConfig): ConfigResult {
+export function parseConfig(raw: Record<string, unknown>): ConfigResult {
   const errors: string[] = [];
   const name = optionalString(raw.name) ?? DEFAULT_NAME;
 

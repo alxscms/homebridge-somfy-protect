@@ -1,6 +1,6 @@
 {
   "pluginAlias": "SomfyProtect",
-  "pluginType": "accessory",
+  "pluginType": "platform",
   "singular": true,
   "schema": {
     "type": "object",
