@@ -1,3 +1,7 @@
+/** The package name, and the name of the platform (and of the former accessory) in config.json. */
+export const PLUGIN_NAME = "homebridge-somfy-protect";
+export const PLUGIN_ALIAS = "SomfyProtect";
+
 /*
  * Endpoints and timings used by the plugin.
  * They are mutable only so that the test suite can point the plugin at a local fake Somfy server

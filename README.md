@@ -31,7 +31,7 @@
 ## Requirements
 
 - [Homebridge](https://homebridge.io) 1.6 or newer (Homebridge 2 supported)
-- Node.js 18 or newer, **22 or newer recommended** (needed for instant updates and the triggered alarm)
+- Node.js 18 or newer, **22, 24 or 26 recommended** (needed for instant updates and the triggered alarm)
 - A Somfy Protect account: the same email and password you use in the Somfy Protect app
 
 ## Installation
@@ -46,11 +46,11 @@ npm install -g homebridge-somfy-protect
 
 ## Configuration
 
-The Homebridge UI shows a settings form for all the options below. To configure the plugin by hand, add it to the `accessories` array of your Homebridge `config.json`:
+The Homebridge UI shows a settings form for all the options below. To configure the plugin by hand, add it to the `platforms` array of your Homebridge `config.json`:
 
 ```json
 {
-  "accessory": "SomfyProtect",
+  "platform": "SomfyProtect",
   "name": "Somfy Protect",
   "username": "my.somfy@account.fr",
   "password": "my.somfy.account.password"
@@ -61,7 +61,7 @@ That's it: the alarm shows up in the Home app as a security system.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `accessory` | | **Required.** Must be `SomfyProtect`. |
+| `platform` | | **Required.** Must be `SomfyProtect`. |
 | `username` | | **Required.** Email of your Somfy Protect account. |
 | `password` | | **Required.** Password of your Somfy Protect account. |
 | `name` | `Somfy Protect` | Name of the alarm in HomeKit. |
@@ -82,6 +82,14 @@ That's it: the alarm shows up in the Home app as a security system.
 | Home | *not available* (Somfy has no equivalent) |
 | Triggered | An intrusion or panic alarm is in progress |
 
+## Updating from 1.x
+
+Since 2.0, the plugin is configured in the `platforms` section of `config.json` instead of `accessories`. Your current config keeps working, and the logs ask you to move it. Moving it keeps the alarm in the Home app: same accessory, same room, same automations.
+
+**With the Homebridge UI:** open the plugin settings, fill in the form again (username, password and your options) and save. The old entry in `accessories` is then ignored: remove it in the JSON config editor (**Settings** → **JSON Config**). If the plugin ran in a child bridge, move the config by hand instead, to keep its `_bridge` settings.
+
+**By hand:** move the `SomfyProtect` entry from the `accessories` array to the `platforms` array, and replace `"accessory": "SomfyProtect"` with `"platform": "SomfyProtect"`. Keep the same `name`, and the same `_bridge` settings if the plugin runs in a child bridge, so that HomeKit recognizes the alarm. Then restart Homebridge.
+
 ## Realtime events
 
 The plugin listens to Somfy's realtime events, the same way the Somfy app does:
@@ -97,7 +105,7 @@ Set `"panicSwitch": true` to add a switch that triggers the alarm when turned on
 
 ```json
 {
-  "accessory": "SomfyProtect",
+  "platform": "SomfyProtect",
   "name": "Somfy Protect",
   "username": "my.somfy@account.fr",
   "password": "my.somfy.account.password",
