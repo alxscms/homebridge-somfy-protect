@@ -1,7 +1,7 @@
 {
   "name": "homebridge-somfy-protect",
   "displayName": "Somfy Protect",
-  "version": "1.4.1",
+  "version": "2.0.0",
   "description": "Control your Somfy Protect alarm from Apple HomeKit, with instant updates and triggered alarm notifications.",
   "license": "Apache-2.0",
   "repository": {
