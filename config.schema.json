@@ -55,6 +55,18 @@
         "default": false,
         "description": "Offers \"Home\" in the Home app, besides \"Away\", \"Night\" and \"Off\". Home and Night both arm the Somfy partial mode."
       },
+      "armedSwitch": {
+        "title": "Armed switch",
+        "type": "boolean",
+        "default": false,
+        "description": "Adds a switch, as an accessory of its own, that arms the alarm (away) when turned on and disarms it when turned off. HomeKit asks for a confirmation before an automation triggered by people arriving or leaving changes the alarm, but not a switch: use it to arm and disarm automatically. Warning: anyone who can control your home in the Home app can then disarm the alarm without confirmation."
+      },
+      "armedSwitchName": {
+        "title": "Armed switch name",
+        "type": "string",
+        "placeholder": "Somfy Protect Armed",
+        "condition": {"functionBody": "return model.armedSwitch === true;"}
+      },
       "panicSwitch": {
         "title": "Panic switch",
         "type": "boolean",
