@@ -25,6 +25,7 @@
 - **Instant updates**: arming or disarming from the Somfy app, a key fob or a keypad shows up in HomeKit right away.
 - **Triggered alarm**: during an intrusion, HomeKit shows the alarm as *triggered* and the Home app sends a critical notification. The logs name the detector that triggered it.
 - **Device status**: the Home app shows a low battery when a Somfy device needs new batteries, and whether the box is on mains power. The logs name the device that needs attention.
+- **Optional armed switch**: arm the alarm automatically when everyone leaves home, and disarm it when someone comes back, without the confirmation HomeKit asks for.
 - **Optional panic switch**: trigger the alarm from a HomeKit automation, e.g. with a non-Somfy motion sensor.
 - **Reliable**: recovers on its own from Somfy or network outages, and reports failed commands to HomeKit instead of failing silently.
 - **Gentle on Somfy**: keeps its login across Homebridge restarts, and waits when Somfy limits requests instead of insisting.
@@ -32,7 +33,7 @@
 
 ### What it does not do
 
-- It publishes the alarm only (with its battery, and the panic switch if turned on). Detectors, sirens, keypads and cameras are not published as separate HomeKit accessories: their status is summed up on the alarm, see [Device status](#device-status).
+- It publishes the alarm only (with its battery, and the armed and panic switches if turned on). Detectors, sirens, keypads and cameras are not published as separate HomeKit accessories: their status is summed up on the alarm, see [Device status](#device-status).
 - It does not report smoke or fire alarms.
 - It controls one home: with several homes on your Somfy account, pick one with `siteId`.
 
@@ -78,6 +79,8 @@ That's it: the alarm shows up in the Home app as a security system.
 | `deviceStatus` | `true` | Low battery and fault on the alarm, see [Device status](#device-status). |
 | `homeMode` | `false` | Offers Home besides Night, both arming Somfy in partial mode, see [Alarm modes](#alarm-modes). |
 | `loggingAmount` | `0` | `0` errors and warnings only, `1` also state changes, `2` everything (useful to report a bug). |
+| `armedSwitch` | `false` | Adds a switch that arms and disarms the alarm, see [Armed switch](#armed-switch). |
+| `armedSwitchName` | `<name> Armed` | Name of the armed switch in HomeKit. |
 | `panicSwitch` | `false` | Adds a panic switch, see [Panic switch](#panic-switch). |
 | `panicSwitchName` | `<name> Panic` | Name of the panic switch in HomeKit. |
 | `panicMode` | `alarm` | `alarm` sounds the siren, `silent` triggers the alarm without it. |
@@ -128,6 +131,33 @@ The plugin checks the Somfy devices (detectors, sirens, keypads, the box) as soo
 - **charging: yes** while the box is on mains power, and **charging: no** while it runs on its backup battery during a power cut (Somfy detectors run on batteries, so this line only tells about the box)
 
 The Homebridge logs name the device. Set `"deviceStatus": false` to turn this off.
+
+## Armed switch
+
+HomeKit can arm and disarm the alarm when people leave or arrive ("When the last person leaves home", "When the first person arrives home"), but for a security system it does not run these automations on its own: it sends a notification and waits for you to confirm on your iPhone. An alarm that arms itself when everyone has left, and disarms itself before you open the door, is then out of reach.
+
+Set `"armedSwitch": true` to add a switch, as an accessory of its own, that arms the alarm (away) when turned on and disarms it when turned off. HomeKit runs automations that control a switch without confirmation, so you can:
+
+1. Create an automation "When the last person leaves home" that turns the switch **on**: the alarm arms in away mode.
+2. Create an automation "When the first person arrives home" that turns the switch **off**: the alarm disarms.
+
+```json
+{
+  "platform": "SomfyProtect",
+  "name": "Somfy Protect",
+  "username": "my.somfy@account.fr",
+  "password": "my.somfy.account.password",
+  "armedSwitch": true,
+  "armedSwitchName": "Alarm armed"
+}
+```
+
+The switch follows the alarm: it is on while the alarm is armed away, whether from HomeKit, the Somfy app, a key fob or a keypad, and off while it is in night mode or disarmed. Turning it off disarms the alarm from any mode. If Somfy refuses the command, the switch goes back to its previous state, the Home app shows *No Response* and the logs give Somfy's reason.
+
+The switch is a separate accessory rather than part of the alarm: in the alarm's tile, the Home app would show it as a light ("All off"). To keep it off the Home view, open its settings in the Home app and turn off **Include in Favorites**; automations keep working. Pick a name that reads as a state, such as "Alarm armed": "Alarm armed → On" is clear in an automation.
+
+> [!WARNING]
+> This deliberately works around the confirmation HomeKit asks for: anyone who can control your home in the Home app, and any automation, scene or voice command that turns off the switch, can disarm the alarm without confirmation. Only turn it on if that is fine for your home.
 
 ## Panic switch
 

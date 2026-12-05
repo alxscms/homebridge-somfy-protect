@@ -6,6 +6,10 @@ export interface PanicSwitchConfig {
   mode: PanicType;
 }
 
+export interface ArmedSwitchConfig {
+  name: string;
+}
+
 export interface PluginConfig {
   name: string;
   username: string;
@@ -16,6 +20,8 @@ export interface PluginConfig {
   deviceStatus: boolean;
   /** Offers "Home" in HomeKit, besides "Night": both arm Somfy in partial mode. */
   homeMode: boolean;
+  /** A switch arming (away) and disarming the alarm, for automations that HomeKit runs without confirmation. */
+  armedSwitch: ArmedSwitchConfig | undefined;
   panicSwitch: PanicSwitchConfig | undefined;
 }
 
@@ -57,6 +63,9 @@ export function parseConfig(raw: Record<string, unknown>): ConfigResult {
       realtimeEvents: raw.realtimeEvents !== false,
       deviceStatus: raw.deviceStatus !== false,
       homeMode: raw.homeMode === true,
+      armedSwitch: raw.armedSwitch === true
+        ? {name: optionalString(raw.armedSwitchName) ?? `${name} Armed`}
+        : undefined,
       panicSwitch: raw.panicSwitch === true
         ? {
           name: optionalString(raw.panicSwitchName) ?? `${name} Panic`,

@@ -1,6 +1,6 @@
 import {join} from "node:path";
 import type {API, Characteristic, CharacteristicValue, HAP, Logging, Service, WithUUID} from "homebridge";
-import {ConfigResult, PanicSwitchConfig, PluginConfig} from "./config";
+import {ArmedSwitchConfig, ConfigResult, PanicSwitchConfig, PluginConfig} from "./config";
 import {LoggingAmount, PluginLog} from "./log";
 import {PLUGIN_ALIAS, timings} from "./settings";
 import {SomfySite} from "./site";
@@ -28,7 +28,13 @@ export function alarmUuid(hap: HAP, name: string): string {
   return hap.uuid.generate(`${PLUGIN_ALIAS}:${name}`);
 }
 
+/** The HomeKit identity of the armed switch, an accessory of its own. */
+export function armedSwitchUuid(hap: HAP, alarmName: string): string {
+  return hap.uuid.generate(`${PLUGIN_ALIAS}:${alarmName}:armed-switch`);
+}
+
 const PANIC_SUBTYPE = "panic";
+const ARMED_SUBTYPE = "armed";
 /** In the Homebridge storage directory: delete it to force a new login. */
 const TOKEN_FILE = "somfy-protect-token.json";
 
@@ -52,7 +58,7 @@ function replaceInvalidValue(characteristic: Characteristic, restored: boolean, 
 }
 
 /*
- * The HomeKit side of the plugin: a security system, plus an optional panic switch.
+ * The HomeKit side of the plugin: a security system, plus optional armed and panic switches.
  */
 export class SomfyProtectAlarm {
 
@@ -60,8 +66,13 @@ export class SomfyProtectAlarm {
   private readonly log: PluginLog;
   private readonly site: SomfySite | null = null;
   private partialState: PartialState = "night";
+  private armedSwitch: Service | null = null;
 
-  constructor(logging: Logging, result: ConfigResult, api: API, host: ServiceHost) {
+  /**
+   * @param armedSwitchHost where the armed switch goes: an accessory of its own. Without it (the legacy
+   *   accessory plugin, which can only publish one accessory), the switch goes in the alarm accessory.
+   */
+  constructor(logging: Logging, result: ConfigResult, api: API, host: ServiceHost, armedSwitchHost?: ServiceHost) {
     this.hap = api.hap;
 
     if (!result.valid) {
@@ -80,6 +91,7 @@ export class SomfyProtectAlarm {
 
     const information = this.setUpInformation(host, config.name);
     const securitySystem = this.setUpSecuritySystem(host, config.name, config.homeMode);
+    this.setUpArmedSwitch(host, armedSwitchHost, securitySystem, config.armedSwitch);
     this.setUpPanicSwitch(host, config);
 
     const devices = this.setUpDeviceStatus(host, securitySystem, information, config, client, this.site);
@@ -87,6 +99,7 @@ export class SomfyProtectAlarm {
     this.site.onChange(() => {
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemCurrentState, this.currentState());
       securitySystem.updateCharacteristic(this.hap.Characteristic.SecuritySystemTargetState, this.targetState());
+      this.showArmedSwitch();
       devices?.startOnce();
     });
     void this.site.start();
@@ -157,6 +170,7 @@ export class SomfyProtectAlarm {
           if (this.site?.currentLevel === level) {
             service.updateCharacteristic(Current, this.currentState());
           }
+          this.showArmedSwitch();
         } catch {
           this.partialState = previousPartialState;
           if (this.site?.isInitialized()) {
@@ -235,6 +249,55 @@ export class SomfyProtectAlarm {
     // HomeKit only accepts versions made of numbers, like 2.14.0
     if (box?.firmware && /^\d+(\.\d+){0,2}$/.test(box.firmware)) {
       information.updateCharacteristic(this.hap.Characteristic.FirmwareRevision, box.firmware);
+    }
+  }
+
+  private setUpArmedSwitch(host: ServiceHost, armedSwitchHost: ServiceHost | undefined, securitySystem: Service,
+    config: ArmedSwitchConfig | undefined): void {
+    if (armedSwitchHost || !config) {
+      host.removeService(this.hap.Service.Switch, ARMED_SUBTYPE);
+    }
+    if (!config) {
+      return;
+    }
+    if (armedSwitchHost) {
+      armedSwitchHost.service(this.hap.Service.AccessoryInformation, config.name)
+        .setCharacteristic(this.hap.Characteristic.Manufacturer, "Somfy")
+        .setCharacteristic(this.hap.Characteristic.Model, "Armed switch");
+    }
+    this.createArmedSwitch(armedSwitchHost ?? host, securitySystem, config.name);
+  }
+
+  /*
+   * A switch that arms the alarm (away) when turned on and disarms it when turned off. HomeKit asks for a
+   * confirmation before an automation triggered by people arriving or leaving changes a security system,
+   * but not a switch: it lets such automations arm and disarm the alarm on their own.
+   */
+  private createArmedSwitch(host: ServiceHost, securitySystem: Service, name: string): void {
+    const {On, SecuritySystemTargetState: Target} = this.hap.Characteristic;
+    const service = host.service(this.hap.Service.Switch, name, ARMED_SUBTYPE);
+    service.setCharacteristic(this.hap.Characteristic.Name, name);
+    this.armedSwitch = service;
+
+    service.getCharacteristic(On)
+      .onGet(() => this.requireSite().targetLevel === "armed")
+      .onSet(async (value: CharacteristicValue) => {
+        const level: SecurityLevel = value === true ? "armed" : "disarmed";
+        this.log.info(`${name} was turned ${value === true ? "on" : "off"}: setting the alarm to ${level}`);
+        try {
+          await this.requireSite().setTargetLevel(level);
+          securitySystem.updateCharacteristic(Target, this.targetState());
+        } catch {
+          this.showArmedSwitch();
+          throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+        }
+      });
+  }
+
+  /** On while the alarm is armed away (or being armed), off otherwise. */
+  private showArmedSwitch(): void {
+    if (this.armedSwitch && this.site?.isInitialized()) {
+      this.armedSwitch.updateCharacteristic(this.hap.Characteristic.On, this.site.targetLevel === "armed");
     }
   }
 

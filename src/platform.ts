@@ -1,11 +1,11 @@
 import type {API, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service, WithUUID} from "homebridge";
-import {alarmUuid, ServiceHost, SomfyProtectAlarm} from "./alarm";
+import {alarmUuid, armedSwitchUuid, ServiceHost, SomfyProtectAlarm} from "./alarm";
 import {parseConfig} from "./config";
 import {PLUGIN_ALIAS, PLUGIN_NAME} from "./settings";
 
 /*
- * The plugin as a Homebridge dynamic platform: it publishes one accessory, the alarm,
- * and keeps it across restarts through Homebridge's accessory cache.
+ * The plugin as a Homebridge dynamic platform: it publishes the alarm, plus the optional armed switch
+ * as an accessory of its own, and keeps them across restarts through Homebridge's accessory cache.
  */
 export class SomfyProtectPlatform implements DynamicPlatformPlugin {
 
@@ -35,24 +35,44 @@ export class SomfyProtectPlatform implements DynamicPlatformPlugin {
       return;
     }
 
-    const accessory = cached ?? new this.api.platformAccessory(
-      result.valid ? result.config.name : result.name,
-      uuid,
-      this.api.hap.Categories.SECURITY_SYSTEM,
-    );
-    new SomfyProtectAlarm(this.log, result, this.api, platformServiceHost(accessory));
+    const accessory = this.accessory(result.valid ? result.config.name : result.name, uuid,
+      this.api.hap.Categories.SECURITY_SYSTEM);
+    const published = [accessory];
 
-    if (cached) {
-      this.api.updatePlatformAccessories([accessory]);
-    } else {
-      this.api.registerPlatformAccessories(PLUGIN_NAME, PLUGIN_ALIAS, [accessory]);
+    // a separate accessory, so that the Home app does not show it in the alarm's tile as a light
+    const armedSwitch = result.valid ? result.config.armedSwitch : undefined;
+    let armedSwitchHost: ServiceHost | undefined;
+    if (result.valid && armedSwitch) {
+      const switchAccessory = this.accessory(armedSwitch.name, armedSwitchUuid(this.api.hap, result.config.name),
+        this.api.hap.Categories.SWITCH);
+      published.push(switchAccessory);
+      armedSwitchHost = platformServiceHost(switchAccessory);
     }
 
-    // an accessory under another name, e.g. after the alarm was renamed in the config
-    const stale = this.cachedAccessories.filter((other) => other.UUID !== uuid);
+    new SomfyProtectAlarm(this.log, result, this.api, platformServiceHost(accessory), armedSwitchHost);
+
+    const restored = published.filter((one) => this.cachedAccessories.includes(one));
+    const added = published.filter((one) => !this.cachedAccessories.includes(one));
+    if (restored.length > 0) {
+      this.api.updatePlatformAccessories(restored);
+    }
+    if (added.length > 0) {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLUGIN_ALIAS, added);
+    }
+
+    // an accessory no longer published, e.g. after the alarm was renamed or the armed switch turned off
+    // except the armed switch while the config is invalid: it would lose its room and automations
+    const keptSwitch = result.valid ? undefined : armedSwitchUuid(this.api.hap, result.name);
+    const stale = this.cachedAccessories.filter((other) => !published.includes(other) && other.UUID !== keptSwitch);
     if (stale.length > 0) {
       this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLUGIN_ALIAS, stale);
     }
+  }
+
+  /** The accessory restored from the cache, or a new one. */
+  private accessory(name: string, uuid: string, category: number): PlatformAccessory {
+    return this.cachedAccessories.find((accessory) => accessory.UUID === uuid)
+      ?? new this.api.platformAccessory(name, uuid, category);
   }
 }
 
