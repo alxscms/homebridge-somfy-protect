@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/homebridge-somfy-protect.json&style=flat" alt="Certified by Homebridge"></a>
   <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/v/homebridge-somfy-protect?label=npm" alt="npm version"></a>
   <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/dt/homebridge-somfy-protect" alt="npm downloads"></a>
   <a href="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml"><img src="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
