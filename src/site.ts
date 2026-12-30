@@ -23,6 +23,8 @@ export class SomfySite {
   private failedStarts = 0;
   /** Set while Somfy limits requests, to wait until then. */
   private rateLimitedUntil = 0;
+  /** Set after a refused login, to wait until then. */
+  private loginRefusedUntil = 0;
   /** When Somfy last told the state of the site. On a clock that never jumps, unlike Date.now(). */
   private lastNews = -Infinity;
   private lastPollError = "no answer";
@@ -129,6 +131,7 @@ export class SomfySite {
     this.log.verbose(`Setting security level to ${level}`);
     try {
       await this.client.setSecurityLevel(this.siteId, level);
+      this.loginRefusedUntil = 0; // the command logged in again: polling can resume
       if (level === "disarmed") {
         this.endAlarm();
       }
@@ -285,7 +288,7 @@ export class SomfySite {
   /** Skipped while the previous poll is still waiting for Somfy, so slow responses don't pile up. */
   private async poll(): Promise<void> {
     this.logIfUnreachable();
-    if (this.siteId === null || this.polling || Date.now() < this.rateLimitedUntil) {
+    if (this.siteId === null || this.polling || Date.now() < Math.max(this.rateLimitedUntil, this.loginRefusedUntil)) {
       return;
     }
     this.polling = true;
@@ -302,6 +305,9 @@ export class SomfySite {
       this.lastPollError = errorMessage(error);
       if (error instanceof SomfyRateLimitError) {
         this.handleRateLimit(error);
+      } else if (error instanceof SomfyAuthError) {
+        this.loginRefusedUntil = Date.now() + error.retryAfterMs;
+        this.log.error(`${error.message}. Trying again in ${Math.ceil(error.retryAfterMs / 60_000)} min`);
       } else if (this.unreachableLogged) {
         this.log.verbose(this.lastPollError); // an outage can last: it is logged once, not every 10 seconds
       } else {

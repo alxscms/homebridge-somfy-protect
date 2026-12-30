@@ -158,6 +158,57 @@ describe("resilience", () => {
     });
   });
 
+  describe("login refused after the startup", () => {
+    /** The token expires after about 1 s, then neither a refresh nor a login works. */
+    async function startThenRefuseLogin(config: Record<string, unknown> = {}) {
+      h.somfy.tokenLifetimeSeconds = 61;
+      const accessory = h.createAccessory(config);
+      await waitFor(() => sitePolls().length >= 1, "polling");
+      h.somfy.rejectRefresh = true;
+      h.somfy.rejectLogin = true;
+      await waitFor(() => logins().length === 2, "refused login", 3000);
+      return service(accessory, hap.Service.SecuritySystem);
+    }
+    const logins = () => h.somfy.tokenRequests().filter((r) => r.body?.grant_type === "password");
+
+    it("waits longer after each refusal instead of trying at every update", async () => {
+      await startThenRefuseLogin();
+
+      await sleep(120); // more than two polls, less than the first wait of 200 ms
+      assert.equal(logins().length, 2);
+      await waitFor(() => logins().length === 3, "second attempt");
+      await sleep(250); // the second wait is 400 ms
+      assert.equal(logins().length, 3);
+      await waitFor(() => logins().length === 4, "third attempt");
+      assert.equal(h.logs.filter((l) => l.level === "error" && /rejected the login/.test(l.message)).length, logins().length - 1);
+    });
+
+    it("shows \"No Response\", then recovers on its own, realtime events included", async () => {
+      const security = await startThenRefuseLogin();
+      h.somfy.dropEventConnections();
+      await waitFor(() => h.logs.some((l) => /No news from Somfy/.test(l.message)), "unreachable");
+      await assert.rejects(security.getCharacteristic(Current).handleGetRequest());
+
+      h.somfy.tokenLifetimeSeconds = 3600;
+      h.somfy.rejectLogin = false;
+
+      await waitFor(() => h.logs.some((l) => /Connected to Somfy again/.test(l.message)), "back");
+      assert.equal(await security.getCharacteristic(Current).handleGetRequest(), Current.DISARMED);
+      await waitFor(() => h.somfy.openEventConnections === 1, "realtime events back");
+    });
+
+    it("logs in right away for a command", async () => {
+      const security = await startThenRefuseLogin({realtimeEvents: false});
+      h.somfy.tokenLifetimeSeconds = 3600;
+      h.somfy.rejectLogin = false;
+
+      await security.getCharacteristic(Target).handleSetRequest(Target.AWAY_ARM);
+
+      assert.equal(h.somfy.site.security_level, "armed");
+      assert.equal(logins().length, 3);
+    });
+  });
+
   describe("polling", () => {
     it("stops when Homebridge shuts down", async () => {
       h.createAccessory();
