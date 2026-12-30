@@ -10,10 +10,10 @@
 
 <p align="center">
   <a href="https://github.com/homebridge/plugins/wiki/Certified-by-Homebridge"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/homebridge/plugins/latest/assets/badges/homebridge-somfy-protect.json&style=flat" alt="Certified by Homebridge"></a>
+  <img src="https://img.shields.io/badge/homebridge-1.6%20%7C%202.x-blueviolet" alt="Homebridge 1.6 and 2.x">
   <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/v/homebridge-somfy-protect?label=npm" alt="npm version"></a>
   <a href="https://www.npmjs.com/package/homebridge-somfy-protect"><img src="https://img.shields.io/npm/dt/homebridge-somfy-protect" alt="npm downloads"></a>
   <a href="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml"><img src="https://github.com/alxscms/homebridge-somfy-protect/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/homebridge-1.6%20%7C%202.x-blueviolet" alt="Homebridge 1.6 and 2.x">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/alxscms/homebridge-somfy-protect" alt="License"></a>
   <a href="https://ko-fi.com/alxscms"><img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
