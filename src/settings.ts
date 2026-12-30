@@ -20,6 +20,8 @@ export const timings = {
   /** Wait after a device event before checking the devices, so that a burst of events makes one check. */
   deviceEventDelay: 2000,
   resumePollingDelay: 1000,
+  /** Without news from Somfy for this long (three missed polls), the mode shown in HomeKit can't be trusted anymore. */
+  unreachableAfter: 35_000,
   panicSwitchResetDelay: 1000,
   /** First retry delay when the site can't be loaded at startup, doubled on each failure. */
   startRetryDelay: 10000,

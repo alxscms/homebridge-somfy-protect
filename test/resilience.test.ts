@@ -86,6 +86,78 @@ describe("resilience", () => {
     });
   });
 
+  describe("outage after the startup", () => {
+    async function startThenFail() {
+      h.somfy.site.security_level = "armed";
+      const [alarm, armedSwitch] = h.startPlatform({armedSwitch: true, realtimeEvents: false}).registered
+        .map((accessory) => (accessory as unknown as hap.Accessory).services);
+      await waitFor(() => sitePolls().length >= 1, "polling");
+      const security = alarm.find((s) => s.UUID === hap.Service.SecuritySystem.UUID)!;
+      const reads = [
+        security.getCharacteristic(Current),
+        security.getCharacteristic(Target),
+        armedSwitch.find((s) => s.UUID === hap.Service.Switch.UUID)!.getCharacteristic(hap.Characteristic.On),
+      ];
+      h.somfy.failSite = true;
+      return {security, reads};
+    }
+    const unreachableLogs = () => h.logs.filter((l) => l.level === "warn" && /No news from Somfy/.test(l.message));
+
+    it("keeps the last mode after a single failed update", async () => {
+      const {reads} = await startThenFail();
+      const polls = sitePolls().length;
+      await waitFor(() => sitePolls().length > polls, "a failed update");
+
+      assert.equal(await reads[0].handleGetRequest(), Current.AWAY_ARM);
+    });
+
+    it("shows \"No Response\" after some failed updates, then the actual mode once Somfy answers", async () => {
+      const {reads} = await startThenFail();
+      await waitFor(() => unreachableLogs().length > 0, "unreachable");
+
+      for (const read of reads) {
+        await assert.rejects(read.handleGetRequest());
+      }
+      assert.equal(reads[0].value, Current.AWAY_ARM, "no fake change is sent to automations");
+
+      h.somfy.site.security_level = "disarmed";
+      h.somfy.failSite = false;
+      await waitFor(() => h.logs.some((l) => /Connected to Somfy again/.test(l.message)), "back");
+      assert.equal(await reads[0].handleGetRequest(), Current.DISARMED);
+      assert.equal(await reads[1].handleGetRequest(), Target.DISARM);
+      assert.equal(await reads[2].handleGetRequest(), false);
+    });
+
+    it("logs a long outage once instead of every update", async () => {
+      await startThenFail();
+      await waitFor(() => unreachableLogs().length > 0, "unreachable");
+      const logged = h.logs.length;
+      const polls = sitePolls().length;
+      await waitFor(() => sitePolls().length >= polls + 4, "more failed updates");
+
+      assert.equal(h.logs.length, logged);
+    });
+
+    it("still sends commands", async () => {
+      const {security} = await startThenFail();
+      await waitFor(() => unreachableLogs().length > 0, "unreachable");
+
+      await security.getCharacteristic(Target).handleSetRequest(Target.DISARM);
+
+      assert.equal(h.somfy.site.security_level, "disarmed");
+    });
+
+    it("shows \"No Response\" when Somfy accepts the connection but never answers", async () => {
+      const {reads} = await startThenFail();
+      h.somfy.failSite = false;
+      h.somfy.siteResponseDelayMs = 1000;
+
+      await waitFor(() => unreachableLogs().length > 0, "unreachable");
+
+      await assert.rejects(reads[0].handleGetRequest());
+    });
+  });
+
   describe("polling", () => {
     it("stops when Homebridge shuts down", async () => {
       h.createAccessory();
