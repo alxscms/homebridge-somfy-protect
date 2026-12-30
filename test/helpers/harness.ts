@@ -72,6 +72,7 @@ export async function createHarness(): Promise<Harness> {
   timings.devicePollInterval = 100;
   timings.deviceEventDelay = 20;
   timings.resumePollingDelay = 20;
+  timings.unreachableAfter = 250;
   timings.panicSwitchResetDelay = 50;
   timings.startRetryDelay = 20;
   timings.maxStartRetryDelay = 80;

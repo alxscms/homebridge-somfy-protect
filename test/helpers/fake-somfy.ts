@@ -53,6 +53,8 @@ export class FakeSomfy {
   retryAfterSeconds: number | undefined = undefined;
   /** Number of upcoming site list requests that fail with a 503, to simulate Somfy being down. */
   siteListFailures = 0;
+  /** Site requests fail with a 503 while set, to simulate an outage after the startup. */
+  failSite = false;
   /** Delay before answering site requests, to simulate a slow Somfy API. */
   siteResponseDelayMs = 0;
   /** Highest number of site requests handled at the same time. */
@@ -211,6 +213,9 @@ export class FakeSomfy {
     const subPath = match[2] ?? "";
 
     if (method === "GET" && subPath === "") {
+      if (this.failSite) {
+        return this.send(res, 503, {message: "service unavailable"});
+      }
       this.concurrentSiteRequests++;
       this.maxConcurrentSiteRequests = Math.max(this.maxConcurrentSiteRequests, this.concurrentSiteRequests);
       const snapshot = {...site};

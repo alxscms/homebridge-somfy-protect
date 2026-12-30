@@ -23,6 +23,10 @@ export class SomfySite {
   private failedStarts = 0;
   /** Set while Somfy limits requests, to wait until then. */
   private rateLimitedUntil = 0;
+  /** When Somfy last told the state of the site. On a clock that never jumps, unlike Date.now(). */
+  private lastNews = -Infinity;
+  private lastPollError = "no answer";
+  private unreachableLogged = false;
   private polling = false;
   /** Bumped on every realtime event, so that a poll answered before it is not applied after it. */
   private revision = 0;
@@ -52,6 +56,11 @@ export class SomfySite {
 
   isInitialized(): boolean {
     return this.siteId !== null && this.current !== null;
+  }
+
+  /** Whether Somfy told the state recently. Otherwise it may have changed since, e.g. during an outage. */
+  isUpToDate(): boolean {
+    return this.isInitialized() && performance.now() - this.lastNews < timings.unreachableAfter;
   }
 
   /** An alarm (intrusion or panic) is in progress, as reported by the realtime events. */
@@ -88,6 +97,7 @@ export class SomfySite {
       this.siteId = result.site.site_id;
       this.current = result.site.security_level;
       this.target = result.site.security_level;
+      this.receivedNews();
       this.notify();
       this.startPolling();
     } else if (result.retry) {
@@ -161,6 +171,7 @@ export class SomfySite {
       return;
     }
     this.revision++;
+    this.receivedNews();
     switch (event.kind) {
       case "securityLevel":
         if (event.level === "disarmed") {
@@ -273,6 +284,7 @@ export class SomfySite {
 
   /** Skipped while the previous poll is still waiting for Somfy, so slow responses don't pile up. */
   private async poll(): Promise<void> {
+    this.logIfUnreachable();
     if (this.siteId === null || this.polling || Date.now() < this.rateLimitedUntil) {
       return;
     }
@@ -280,19 +292,39 @@ export class SomfySite {
     const revision = this.revision;
     try {
       const site = await this.client.getSite(this.siteId);
+      this.receivedNews();
       if (revision !== this.revision) {
         return; // a realtime event arrived meanwhile and is more recent than this answer
       }
       this.log.verbose(`Polled security level: ${site.security_level}`);
       this.updateCurrent(site.security_level);
     } catch (error) {
+      this.lastPollError = errorMessage(error);
       if (error instanceof SomfyRateLimitError) {
         this.handleRateLimit(error);
+      } else if (this.unreachableLogged) {
+        this.log.verbose(this.lastPollError); // an outage can last: it is logged once, not every 10 seconds
       } else {
-        this.log.error(errorMessage(error));
+        this.log.error(this.lastPollError);
       }
     } finally {
       this.polling = false;
+    }
+  }
+
+  private receivedNews(): void {
+    this.lastNews = performance.now();
+    if (this.unreachableLogged) {
+      this.unreachableLogged = false;
+      this.log.always("Connected to Somfy again");
+    }
+  }
+
+  private logIfUnreachable(): void {
+    if (!this.unreachableLogged && !this.isUpToDate()) {
+      this.unreachableLogged = true;
+      this.log.warn("No news from Somfy for a while: the alarm shows \"No Response\" in HomeKit until Somfy answers again "
+        + `(last error: ${this.lastPollError})`);
     }
   }
 

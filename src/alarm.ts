@@ -145,6 +145,7 @@ export class SomfyProtectAlarm {
     service.getCharacteristic(Current)
       .setProps({validValues: currentValues})
       .onGet(() => {
+        this.requireUpToDate();
         const state = this.currentState();
         this.log.verbose(`Current state of security system was requested, returning: ${state}`);
         return state;
@@ -153,6 +154,7 @@ export class SomfyProtectAlarm {
     service.getCharacteristic(Target)
       .setProps({validValues: targetValues})
       .onGet(() => {
+        this.requireUpToDate();
         const state = this.targetState();
         this.log.verbose(`Target state of security system was requested, returning: ${state}`);
         return state;
@@ -280,7 +282,7 @@ export class SomfyProtectAlarm {
     this.armedSwitch = service;
 
     service.getCharacteristic(On)
-      .onGet(() => this.requireSite().targetLevel === "armed")
+      .onGet(() => this.requireUpToDate().targetLevel === "armed")
       .onSet(async (value: CharacteristicValue) => {
         const level: SecurityLevel = value === true ? "armed" : "disarmed";
         this.log.info(`${name} was turned ${value === true ? "on" : "off"}: setting the alarm to ${level}`);
@@ -354,6 +356,18 @@ export class SomfyProtectAlarm {
       throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     }
     return this.site;
+  }
+
+  /**
+   * For reads: shows "No Response" rather than a mode that may be wrong when Somfy stopped answering.
+   * Commands only need requireSite(): they are still sent, as Somfy may answer again.
+   */
+  private requireUpToDate(): SomfySite {
+    const site = this.requireSite();
+    if (!site.isUpToDate()) {
+      throw new this.hap.HapStatusError(this.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+    }
+    return site;
   }
 
   private currentState(): number {

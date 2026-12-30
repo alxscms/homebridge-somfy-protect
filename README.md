@@ -102,7 +102,7 @@ Somfy has one partial mode, while HomeKit has two: Home and Night. Set `"homeMod
 - **Commands from HomeKit** are sent to Somfy right away. When Somfy accepts them, the Home app shows the new mode. When Somfy refuses them or can't be reached, the Home app shows "No Response", goes back to the actual mode instead of staying on "Arming…", and the Homebridge logs give the reason.
 - **Changes made outside HomeKit** (Somfy app, key fob, keypad) show up instantly with [realtime events](#realtime-events), or within 10 seconds otherwise.
 - **When Homebridge restarts**, the alarm keeps the mode it had until Somfy answers, and no fake change is sent to HomeKit, so a restart does not trigger your automations.
-- **While Somfy can't be reached**, the alarm shows "No Response", and the plugin connects again on its own.
+- **While Somfy can't be reached**, or refuses the login, the alarm and the [armed switch](#armed-switch) show "No Response" after about 35 seconds without news from Somfy, rather than a mode that may be wrong. The plugin connects again on its own, and commands are still sent meanwhile.
 - **Notifications**: the Home app notifies you when the alarm changes mode or is triggered, if the alarm's notifications are turned on in its settings in the Home app.
 
 ## Updating from 1.x
