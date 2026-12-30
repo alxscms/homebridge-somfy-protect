@@ -26,9 +26,10 @@ export class SomfyRateLimitError extends SomfyApiError {
   }
 }
 
-/** The credentials were rejected: retrying won't help until the config is fixed. */
+/** The credentials were rejected: retrying is unlikely to help until the config is fixed. */
 export class SomfyAuthError extends SomfyApiError {
-  constructor(message: string, status?: number) {
+  /** How long to wait before logging in again. */
+  constructor(message: string, readonly retryAfterMs: number, status?: number) {
     super(message, status);
     this.name = "SomfyAuthError";
   }
@@ -51,6 +52,8 @@ export class SomfyClient {
   private pendingToken: Promise<Token> | null = null;
   /** Set when Somfy limits requests: nothing is sent to Somfy before this time. */
   private rateLimitedUntil = 0;
+  /** The last refused login: only commands log in again before retryAt. */
+  private refusedLogin: {error: SomfyAuthError; retryAt: number; count: number} | null = null;
 
   constructor(
     private readonly credentials: Credentials,
@@ -91,12 +94,12 @@ export class SomfyClient {
   }
 
   async setSecurityLevel(siteId: string, status: SecurityLevel): Promise<void> {
-    await this.request("PUT", `/site/${encodeURIComponent(siteId)}/security`, {status});
+    await this.command("PUT", `/site/${encodeURIComponent(siteId)}/security`, {status});
   }
 
   /** Triggers the alarm: "alarm" with the siren, "silent" without it. */
   async triggerPanic(siteId: string, type: PanicType): Promise<void> {
-    await this.request("POST", `/site/${encodeURIComponent(siteId)}/panic`, {type});
+    await this.command("POST", `/site/${encodeURIComponent(siteId)}/panic`, {type});
   }
 
   /** A valid access token, for the realtime events connection. */
@@ -109,6 +112,14 @@ export class SomfyClient {
     if (this.token) {
       this.setToken({...this.token, expiresAt: 0});
     }
+  }
+
+  /** A request someone is waiting for: always worth a login, even shortly after a refused one. */
+  private async command(method: string, path: string, body: unknown): Promise<unknown> {
+    if (this.refusedLogin) {
+      this.refusedLogin.retryAt = 0;
+    }
+    return this.request(method, path, body);
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<unknown> {
@@ -144,21 +155,37 @@ export class SomfyClient {
         this.log.warn(`Could not refresh token (${errorMessage(error)}), requesting a new one`);
       }
     }
+    const waitMs = (this.refusedLogin?.retryAt ?? 0) - Date.now();
+    if (this.refusedLogin && waitMs > 0) {
+      const {message, status} = this.refusedLogin.error;
+      throw new SomfyAuthError(message, waitMs, status);
+    }
     try {
       this.log.verbose("Getting a new token");
-      return await this.requestToken({
+      const token = await this.requestToken({
         grant_type: "password",
         username: this.credentials.username,
         password: this.credentials.password,
       });
+      this.refusedLogin = null;
+      return token;
     } catch (error) {
       this.setToken(null);
       if (error instanceof SomfyApiError && isRejectedLogin(error.status)) {
-        throw new SomfyAuthError(
-          `Somfy rejected the login (${errorMessage(error)}): check the username and password in the plugin config`, error.status);
+        throw this.refuseLogin(error);
       }
       throw error;
     }
+  }
+
+  /** Logging in again and again with refused credentials could get the account blocked: wait longer each time. */
+  private refuseLogin(cause: SomfyApiError): SomfyAuthError {
+    const count = this.refusedLogin?.count ?? 0;
+    const delay = Math.min(timings.loginRetryDelay * 2 ** count, timings.maxLoginRetryDelay);
+    const error = new SomfyAuthError(
+      `Somfy rejected the login (${cause.message}): check the username and password in the plugin config`, delay, cause.status);
+    this.refusedLogin = {error, retryAt: Date.now() + delay, count: count + 1};
+    return error;
   }
 
   private async requestToken(grant: Record<string, string>): Promise<Token> {

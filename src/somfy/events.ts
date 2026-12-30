@@ -27,6 +27,7 @@ export class SomfyEvents {
   private idleTimer: NodeJS.Timeout | null = null;
   private failures = 0;
   private connectedOnce = false;
+  private hadToken = false;
   private stopped = false;
 
   constructor(
@@ -57,12 +58,14 @@ export class SomfyEvents {
     let token: string;
     try {
       token = await this.client.getAccessToken();
+      this.hadToken = true;
     } catch (error) {
-      if (error instanceof SomfyAuthError) {
-        return; // already reported by the site, and retrying won't help
+      if (error instanceof SomfyAuthError && !this.hadToken) {
+        return; // refused from the start: already reported by the site, which does not retry either
       }
       this.log.verbose(`Realtime events: could not get a token (${errorMessage(error)})`);
-      this.scheduleReconnect(error instanceof SomfyRateLimitError ? error.retryAfterMs : 0);
+      const mustWait = error instanceof SomfyRateLimitError || error instanceof SomfyAuthError;
+      this.scheduleReconnect(mustWait ? error.retryAfterMs : 0);
       return;
     }
     if (this.stopped) {

@@ -55,6 +55,8 @@ export class FakeSomfy {
   siteListFailures = 0;
   /** Site requests fail with a 503 while set, to simulate an outage after the startup. */
   failSite = false;
+  /** Logins are refused while set, as after a password change. */
+  rejectLogin = false;
   /** Delay before answering site requests, to simulate a slow Somfy API. */
   siteResponseDelayMs = 0;
   /** Highest number of site requests handled at the same time. */
@@ -254,7 +256,7 @@ export class FakeSomfy {
       return this.sendRateLimit(res);
     }
     if (body.grant_type === "password") {
-      if (body.username !== this.username || body.password !== this.password) {
+      if (this.rejectLogin || body.username !== this.username || body.password !== this.password) {
         return this.send(res, 400, {error: "invalid_grant"});
       }
     } else if (body.grant_type === "refresh_token") {

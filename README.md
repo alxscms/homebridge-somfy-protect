@@ -181,7 +181,7 @@ To avoid false alarms, the switch only triggers the alarm **while it is armed** 
 
 ## Troubleshooting
 
-**The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: they give the reason Somfy sent, if any. The plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge.
+**The alarm shows "No Response" in the Home app.** The plugin could not reach Somfy, or Somfy refused the command. Check the Homebridge logs: they give the reason Somfy sent, if any. The plugin keeps retrying on its own when Somfy is unreachable. If the logs say the login was rejected, check your username and password, then restart Homebridge. When Somfy starts refusing the login while the plugin is running, the plugin tries again on its own, less and less often (after 1 minute, then up to 1 hour), or right away when you arm or disarm.
 
 **The logs say Somfy is limiting requests (HTTP 429).** Somfy blocks logins for a while after too many of them, e.g. when Homebridge restarted many times in a row. The plugin waits and connects again on its own: avoid restarting Homebridge meanwhile.
 
